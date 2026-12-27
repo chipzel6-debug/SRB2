@@ -18,8 +18,8 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   branches, and the touch overlay logic were checked separately; see
   [Verification](#verification).
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds an
-  unsigned IPA on a macOS runner. Start it from the Actions tab (or push a
-  `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact.
+  unsigned IPA on a `macos-15-intel` runner. Start it from the Actions tab (or
+  push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact.
 
 ## Requirements
 
