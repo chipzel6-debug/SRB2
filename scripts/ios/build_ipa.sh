@@ -249,7 +249,11 @@ fi
 [[ -n "${APP_PATH}" && -d "${APP_PATH}" ]] || die "SonicRoboBlast2.app was not found in ${BUILD_DIR}"
 
 for file in Info.plist srb2.pk3 zones.pk3 characters.pk3 music.pk3 models.dat; do
-	[[ -f "${APP_PATH}/${file}" ]] || die "'${file}' is missing from ${APP_PATH}; the game data was not embedded"
+	if [[ ! -f "${APP_PATH}/${file}" ]]; then
+		echo "Contents of ${APP_PATH}:" >&2
+		ls -la "${APP_PATH}" >&2 || true
+		die "'${file}' is missing from ${APP_PATH}; the game data was not embedded"
+	fi
 done
 [[ -x "${APP_PATH}/SonicRoboBlast2" ]] || die "executable is missing from ${APP_PATH}"
 plutil -lint "${APP_PATH}/Info.plist" >/dev/null || die "Info.plist is not valid"

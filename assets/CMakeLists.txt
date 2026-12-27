@@ -26,39 +26,46 @@ if(SRB2_CONFIG_IOS)
 		"LICENSE-3RD-PARTY.txt"
 	)
 
+	# Copy the game data into the .app bundle with a post-build step. Relying
+	# on CMake's MACOSX_PACKAGE_LOCATION resource phase did not place these
+	# files in the flat iOS bundle root, and a post-build copy works the same
+	# way for every Xcode version.
+	set(SRB2_IOS_ASSET_COPY_COMMANDS)
+
 	foreach(asset IN LISTS SRB2_IOS_ASSETS_REQUIRED)
 		if(NOT EXISTS "${SRB2_ASSET_DIRECTORY_ABSOLUTE}/${asset}")
 			message(FATAL_ERROR "Required iOS asset '${asset}' was not found in '${SRB2_ASSET_DIRECTORY_ABSOLUTE}'. "
 				"Extract the official SRB2 Full release zip there or set SRB2_CONFIG_ASSET_DIRECTORY to a valid directory.")
 		endif()
-		set_source_files_properties("${SRB2_ASSET_DIRECTORY_ABSOLUTE}/${asset}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
-		target_sources(SRB2SDL2 PRIVATE "${SRB2_ASSET_DIRECTORY_ABSOLUTE}/${asset}")
+		list(APPEND SRB2_IOS_ASSET_COPY_COMMANDS
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different
+				"${SRB2_ASSET_DIRECTORY_ABSOLUTE}/${asset}"
+				"$<TARGET_BUNDLE_DIR:SRB2SDL2>/${asset}")
 	endforeach()
 
 	foreach(asset IN LISTS SRB2_IOS_ASSETS_OPTIONAL SRB2_IOS_ASSETS_DOCS)
 		if(EXISTS "${SRB2_ASSET_DIRECTORY_ABSOLUTE}/${asset}")
-			set_source_files_properties("${SRB2_ASSET_DIRECTORY_ABSOLUTE}/${asset}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
-			target_sources(SRB2SDL2 PRIVATE "${SRB2_ASSET_DIRECTORY_ABSOLUTE}/${asset}")
+			list(APPEND SRB2_IOS_ASSET_COPY_COMMANDS
+				COMMAND ${CMAKE_COMMAND} -E copy_if_different
+					"${SRB2_ASSET_DIRECTORY_ABSOLUTE}/${asset}"
+					"$<TARGET_BUNDLE_DIR:SRB2SDL2>/${asset}")
 		endif()
 	endforeach()
 
 	# 3D models keep their subdirectory layout (models/PLAY, models/BOSS, ...).
 	if(EXISTS "${SRB2_ASSET_DIRECTORY_ABSOLUTE}/models")
-		file(GLOB_RECURSE SRB2_IOS_MODEL_FILES LIST_DIRECTORIES false "${SRB2_ASSET_DIRECTORY_ABSOLUTE}/models/*")
-		foreach(modelfile IN LISTS SRB2_IOS_MODEL_FILES)
-			file(RELATIVE_PATH modelfile_rel "${SRB2_ASSET_DIRECTORY_ABSOLUTE}/models" "${modelfile}")
-			get_filename_component(modelfile_reldir "${modelfile_rel}" DIRECTORY)
-			if("${modelfile_reldir}" STREQUAL "")
-				set(MACOSX_PACKAGE_LOCATION "Resources/models")
-			else()
-				set(MACOSX_PACKAGE_LOCATION "Resources/models/${modelfile_reldir}")
-			endif()
-			set_source_files_properties("${modelfile}" PROPERTIES MACOSX_PACKAGE_LOCATION "${MACOSX_PACKAGE_LOCATION}")
-			target_sources(SRB2SDL2 PRIVATE "${modelfile}")
-		endforeach()
+		list(APPEND SRB2_IOS_ASSET_COPY_COMMANDS
+			COMMAND ${CMAKE_COMMAND} -E copy_directory
+				"${SRB2_ASSET_DIRECTORY_ABSOLUTE}/models"
+				"$<TARGET_BUNDLE_DIR:SRB2SDL2>/models")
 	else()
 		message(WARNING "No models directory found in '${SRB2_ASSET_DIRECTORY_ABSOLUTE}'; the iOS build will use sprites instead of 3D models.")
 	endif()
+
+	add_custom_command(TARGET SRB2SDL2 POST_BUILD
+		${SRB2_IOS_ASSET_COPY_COMMANDS}
+		COMMENT "Copying SRB2 game data into SonicRoboBlast2.app"
+		VERBATIM)
 
 	message(STATUS "iOS: embedding SRB2 assets from ${SRB2_ASSET_DIRECTORY_ABSOLUTE}")
 	return()

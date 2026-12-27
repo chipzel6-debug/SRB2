@@ -77,13 +77,19 @@ jobs:
               seen.add((lo, hi))
               out.append(f"--- build.log around line {i + 1} ---")
               out.extend(lines[lo:hi])
-          out.append("--- last 80 lines of build.log ---")
-          out.extend(lines[-80:])
-          message = "\n".join(out)
-          if len(message) > 55000:
-              message = message[:55000] + "\n...[truncated]"
-          encoded = message.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          print("::error::" + encoded)
+          # GitHub truncates one annotation at 4096 characters, so send the
+          # error context and the tail of the log as separate annotations.
+          def emit(parts):
+              text = "\n".join(parts)
+              if len(text) > 3900:
+                  text = text[:3900] + "\n...[truncated]"
+              text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print("::error::" + text)
+
+          tail = ["--- last 80 lines of build.log ---"] + lines[-80:]
+          if out:
+              emit(out)
+          emit(tail)
           PY
 
       - name: Upload build log
