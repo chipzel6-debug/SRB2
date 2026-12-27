@@ -44,6 +44,10 @@ add_library(SRB2_zlib STATIC
 	"${SRB2_ZLIB_DIR}/zutil.c"
 )
 target_include_directories(SRB2_zlib PUBLIC "${SRB2_ZLIB_DIR}")
+# The bundled zconf.h only includes <unistd.h> (for open/read/write/close and
+# off_t) when HAVE_UNISTD_H is set. zlib's own CMake configure sets this, so
+# set it here as well. AppleClang rejects the implicit declarations otherwise.
+target_compile_definitions(SRB2_zlib PUBLIC HAVE_UNISTD_H)
 set_target_properties(SRB2_zlib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT TARGET ZLIB::ZLIB)
 	add_library(ZLIB::ZLIB ALIAS SRB2_zlib)
