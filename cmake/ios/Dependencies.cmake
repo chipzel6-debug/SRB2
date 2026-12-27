@@ -77,6 +77,11 @@ add_library(SRB2_png STATIC
 	"${CMAKE_SOURCE_DIR}/libs/libpng-src/pngwrite.c"
 	"${CMAKE_SOURCE_DIR}/libs/libpng-src/pngwtran.c"
 	"${CMAKE_SOURCE_DIR}/libs/libpng-src/pngwutil.c"
+	# ARM64 NEON implementations. pngpriv.h enables PNG_ARM_NEON_OPT on
+	# arm64, and pngrtran.c/pngrutil.c call these functions.
+	"${CMAKE_SOURCE_DIR}/libs/libpng-src/arm/arm_init.c"
+	"${CMAKE_SOURCE_DIR}/libs/libpng-src/arm/filter_neon_intrinsics.c"
+	"${CMAKE_SOURCE_DIR}/libs/libpng-src/arm/palette_neon_intrinsics.c"
 )
 target_include_directories(SRB2_png PUBLIC "${CMAKE_SOURCE_DIR}/libs/libpng-src")
 # pngpriv.h includes <fp.h> for TARGET_OS_MAC, which the iOS SDK defines even
