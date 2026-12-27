@@ -62,8 +62,12 @@ if(SRB2_CONFIG_IOS)
 		message(WARNING "No models directory found in '${SRB2_ASSET_DIRECTORY_ABSOLUTE}'; the iOS build will use sprites instead of 3D models.")
 	endif()
 
-	add_custom_command(TARGET SRB2SDL2 POST_BUILD
+	# add_custom_command(TARGET SRB2SDL2 ...) is not allowed here because the
+	# SRB2SDL2 target is created in src/. A helper target that depends on
+	# SRB2SDL2 runs after the app bundle has been built and copies the data.
+	add_custom_target(SRB2_iOS_bundle_assets ALL
 		${SRB2_IOS_ASSET_COPY_COMMANDS}
+		DEPENDS SRB2SDL2
 		COMMENT "Copying SRB2 game data into SonicRoboBlast2.app"
 		VERBATIM)
 
