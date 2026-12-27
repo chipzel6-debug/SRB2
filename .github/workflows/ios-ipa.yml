@@ -28,13 +28,23 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           cmake --version
 
-      - name: Cache dependencies and game assets
-        uses: actions/cache@v4
+      - name: Restore dependencies and game assets
+        id: cache-restore
+        uses: actions/cache/restore@v4
         with:
           path: |
             build/ios-assets
             build/ios-unsigned/_deps
-          key: ios-deps-${{ runner.os }}-${{ hashFiles('cmake/ios/Dependencies.cmake', 'scripts/ios/build_ipa.sh') }}
+          key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Save dependencies and game assets
+        if: always() && steps.cache-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/ios-assets
+            build/ios-unsigned/_deps
+          key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Build IPA
         run: |

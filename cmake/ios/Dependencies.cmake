@@ -79,6 +79,9 @@ add_library(SRB2_png STATIC
 	"${CMAKE_SOURCE_DIR}/libs/libpng-src/pngwutil.c"
 )
 target_include_directories(SRB2_png PUBLIC "${CMAKE_SOURCE_DIR}/libs/libpng-src")
+# pngpriv.h includes <fp.h> for TARGET_OS_MAC, which the iOS SDK defines even
+# though it has no <fp.h>. Provide a shim that includes <math.h>.
+target_include_directories(SRB2_png PRIVATE "${CMAKE_SOURCE_DIR}/cmake/ios/compat")
 set_target_properties(SRB2_png PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(SRB2_png PUBLIC ZLIB::ZLIB)
 target_compile_definitions(SRB2_png PRIVATE HAVE_ZLIB)
