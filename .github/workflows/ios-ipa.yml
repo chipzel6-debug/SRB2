@@ -19,9 +19,10 @@ jobs:
     name: Build unsigned iOS IPA
     # Xcode cross-compiles the arm64 device app from an Intel Mac. GitHub
     # often cancels queued arm64 macOS jobs after 15 minutes when capacity is
-    # short; the Intel label is acquired much more reliably (but can still be
-    # cancelled before it starts, in which case re-run the workflow).
-    runs-on: macos-15-intel
+    # short; macos-26-intel (Xcode 26 / iOS 26 SDK) has been the most
+    # available runner. If it is ever cancelled before it starts, re-run the
+    # workflow.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - name: Checkout
