@@ -346,6 +346,18 @@ else()
 	target_link_libraries(SRB2SDL2 PRIVATE SDL2::SDL2)
 endif()
 
+if(SRB2_CONFIG_IOS)
+	# Link the Apple frameworks used by SDL2 directly as well as through
+	# SDL2-static. Some Xcode generators do not pass framework dependencies
+	# of static libraries through to the app target.
+	foreach(SRB2_IOS_FRAMEWORK UIKit Foundation CoreFoundation CoreGraphics QuartzCore CoreVideo CoreAudio AudioToolbox AVFoundation CoreMotion GameController CoreHaptics Metal OpenGLES)
+		find_library(SRB2_IOS_FRAMEWORK_${SRB2_IOS_FRAMEWORK} ${SRB2_IOS_FRAMEWORK})
+		if(SRB2_IOS_FRAMEWORK_${SRB2_IOS_FRAMEWORK})
+			target_link_libraries(SRB2SDL2 PRIVATE ${SRB2_IOS_FRAMEWORK_${SRB2_IOS_FRAMEWORK}})
+		endif()
+	endforeach()
+endif()
+
 if(TARGET SDL2::SDL2)
 	message(STATUS "SDL2 Found")
 else()

@@ -43,15 +43,6 @@ jobs:
             build/ios-unsigned/_deps
           key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
 
-      - name: Save dependencies and game assets
-        if: always() && steps.cache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            build/ios-assets
-            build/ios-unsigned/_deps
-          key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
-
       - name: Build IPA
         run: |
           chmod +x scripts/ios/build_ipa.sh
@@ -61,17 +52,39 @@ jobs:
       - name: Report build errors
         if: failure()
         run: |
-          if [ -f build.log ]; then
-            {
-              grep -nE "error:|error \[|fatal error|CMake Error|ld: |Undefined symbols|The following build commands failed|xcodebuild: error|FAILED:" build.log | head -60
-              echo "--- last 40 lines of build.log ---"
-              tail -40 build.log
-            } | while IFS= read -r line; do
-              line="${line//%/%25}"
-              line="${line//$'\r'/}"
-              echo "::error::$line"
-            done
-          fi
+          python3 - <<'PY'
+          import pathlib, re
+
+          log = pathlib.Path("build.log")
+          if not log.exists():
+              print("::error::build.log was not created")
+              raise SystemExit
+
+          lines = log.read_text(errors="replace").splitlines()
+          out = []
+          seen = set()
+          pattern = re.compile(
+              r"error:|error \[|fatal error|CMake Error|ld: |Undefined symbols"
+              r"|The following build commands failed|xcodebuild: error|FAILED:"
+          )
+          hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+          for i in hits[:12]:
+              lo = max(0, i - 2)
+              context = 45 if "Undefined symbols" in lines[i] else 8
+              hi = min(len(lines), i + context)
+              if (lo, hi) in seen:
+                  continue
+              seen.add((lo, hi))
+              out.append(f"--- build.log around line {i + 1} ---")
+              out.extend(lines[lo:hi])
+          out.append("--- last 80 lines of build.log ---")
+          out.extend(lines[-80:])
+          message = "\n".join(out)
+          if len(message) > 55000:
+              message = message[:55000] + "\n...[truncated]"
+          encoded = message.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print("::error::" + encoded)
+          PY
 
       - name: Upload build log
         if: failure()
@@ -89,3 +102,12 @@ jobs:
           path: dist/*.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Save dependencies and game assets
+        if: always() && steps.cache-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/ios-assets
+            build/ios-unsigned/_deps
+          key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
