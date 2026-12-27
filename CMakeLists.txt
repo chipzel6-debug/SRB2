@@ -56,6 +56,13 @@ else()
 	set(SRB2_CONFIG_SYSTEM_LIBRARIES_DEFAULT ON)
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+	set(SRB2_CONFIG_IOS_DEFAULT ON)
+else()
+	set(SRB2_CONFIG_IOS_DEFAULT OFF)
+endif()
+option(SRB2_CONFIG_IOS "Build the iOS app bundle (requires an iOS toolchain and Xcode)" ${SRB2_CONFIG_IOS_DEFAULT})
+
 # Clang tidy options will be ignored if CMAKE_<LANG>_CLANG_TIDY are set.
 option(SRB2_CONFIG_ENABLE_CLANG_TIDY_C "Enable default clang-tidy check configuration for C" OFF)
 option(SRB2_CONFIG_ENABLE_CLANG_TIDY_CXX "Enable default clang-tidy check configuration for C++" OFF)
@@ -72,11 +79,27 @@ option(SRB2_CONFIG_DEBUGMODE "Compile with PARANOIA, ZDEBUG, RANGECHECK and PACK
 option(SRB2_CONFIG_MOBJCONSISTANCY "Compile with MOBJCONSISTANCY defined." OFF)
 option(SRB2_CONFIG_PACKETDROP "Compile with PACKETDROP defined." OFF)
 option(SRB2_CONFIG_EXECINFO "Enable stack trace dump support." ON)
+option(SRB2_CONFIG_USE_CURL "Enable libcurl support (master server and HTTP downloads)." ON)
 option(SRB2_CONFIG_ZDEBUG "Compile with ZDEBUG defined." OFF)
 option(SRB2_CONFIG_FORCE_NO_MS_BITFIELDS "Compile without -mno-ms-bitfields compiler flag" OFF)
 # SRB2_CONFIG_PROFILEMODE is probably superceded by some CMake setting.
 option(SRB2_CONFIG_PROFILEMODE "Compile for profiling (GCC only)." OFF)
 set(SRB2_CONFIG_ASSET_DIRECTORY "" CACHE PATH "Path to directory that contains all asset files for the installer. If set, assets will be part of installation and cpack.")
+
+if(SRB2_CONFIG_IOS)
+	if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+		message(FATAL_ERROR "SRB2_CONFIG_IOS requires CMAKE_SYSTEM_NAME=iOS. Use scripts/ios/build_ipa.sh.")
+	endif()
+	# SDL2 has Objective-C sources (UIKit, CoreAudio, Metal). Enable the
+	# language before FetchContent adds SDL2 as a subproject.
+	enable_language(OBJC)
+	# iOS uses the software renderer, has no execinfo.h, and works offline.
+	set(SRB2_CONFIG_HWRENDER OFF CACHE BOOL "" FORCE)
+	set(SRB2_CONFIG_EXECINFO OFF CACHE BOOL "" FORCE)
+	set(SRB2_CONFIG_USE_CURL OFF CACHE BOOL "" FORCE)
+	# The iOS app is always a release build of the latest sources.
+	set(SRB2_CONFIG_DEV_BUILD OFF CACHE BOOL "" FORCE)
+endif()
 
 # Dependencies
 add_subdirectory(thirdparty)
@@ -90,14 +113,18 @@ else()
 endif()
 
 
-find_package(ZLIB REQUIRED)
-find_package(PNG REQUIRED)
-find_package(CURL REQUIRED)
-find_package(libopenmpt QUIET)
-if("${SRB2_CONFIG_USE_GME}")
-	find_package(libgme QUIET)
+if(NOT SRB2_CONFIG_IOS)
+	find_package(ZLIB REQUIRED)
+	find_package(PNG REQUIRED)
+	find_package(libopenmpt QUIET)
+	if("${SRB2_CONFIG_USE_GME}")
+		find_package(libgme QUIET)
+	endif()
+	find_package(miniupnpc QUIET)
 endif()
-find_package(miniupnpc QUIET)
+if(SRB2_CONFIG_USE_CURL)
+	find_package(CURL REQUIRED)
+endif()
 
 
 if(${PROJECT_SOURCE_DIR} MATCHES ${PROJECT_BINARY_DIR})
@@ -128,6 +155,11 @@ set(CMAKE_PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 # Set EXE names so the assets CMakeLists can refer to its target
 set(SRB2_SDL2_EXE_NAME "" CACHE STRING "Override executable binary output name")
 set(SRB2_SDL2_EXE_SUFFIX "" CACHE STRING "Optional executable suffix, separated by an underscore")
+set(SRB2_IOS_BUNDLE_ID "org.srb2.ios" CACHE STRING "Bundle identifier for the iOS app")
+
+if(SRB2_CONFIG_IOS AND "${SRB2_SDL2_EXE_NAME}" STREQUAL "")
+	set(SRB2_SDL2_EXE_NAME "SonicRoboBlast2")
+endif()
 
 include_directories(${CMAKE_CURRENT_BINARY_DIR}/src)
 

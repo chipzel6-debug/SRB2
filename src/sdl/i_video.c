@@ -82,6 +82,9 @@
 #include "../lua_libs.h"
 #include "../lua_hook.h"
 #include "sdlmain.h"
+#ifdef SRB2_IOS
+#include "ios/i_touch.h"
+#endif
 #ifdef HWRENDER
 #include "../hardware/hw_main.h"
 #include "../hardware/hw_drv.h"
@@ -119,6 +122,43 @@ static SDL_bool disable_fullscreen = SDL_FALSE;
 #define USE_FULLSCREEN (disable_fullscreen||!allow_fullscreen)?0:cv_fullscreen.value
 static SDL_bool disable_mouse = SDL_FALSE;
 #define USE_MOUSEINPUT (!disable_mouse && cv_usemouse.value && havefocus)
+
+#ifdef SRB2_IOS
+// Logical resolution used on iOS. The height is fixed at 480 and the width
+// follows the display aspect ratio (4:3 iPad up to ~21:9 iPhones).
+static INT32 ios_width = BASEVIDWIDTH;
+static INT32 ios_height = BASEVIDHEIGHT;
+
+static void Impl_IOSUpdateNativeResolution(void)
+{
+	SDL_DisplayMode dm;
+	float aspect = 16.0f / 9.0f;
+	int w;
+	const int h = BASEVIDHEIGHT;
+
+	if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0)
+	{
+		float dw = (float)dm.w;
+		float dh = (float)dm.h;
+		aspect = (dw > dh) ? (dw / dh) : (dh / dw);
+	}
+
+	if (aspect < 4.0f / 3.0f)
+		aspect = 4.0f / 3.0f;
+	if (aspect > 2.4f)
+		aspect = 2.4f;
+
+	w = (int)((float)h * aspect + 0.5f);
+	w = (w + 3) & ~3; // keep the row size 4-byte aligned
+	if (w < 640)
+		w = 640;
+	if (w > 1280)
+		w = 1280;
+
+	ios_width = w;
+	ios_height = h;
+}
+#endif
 #define MOUSE_MENU false //(!disable_mouse && cv_usemouse.value && menuactive && !USE_FULLSCREEN)
 #define MOUSEBUTTONS_MAX MOUSEBUTTONS
 
@@ -196,6 +236,11 @@ static void SDLSetMode(INT32 width, INT32 height, SDL_bool fullscreen, SDL_bool 
 	int bpp = 16;
 	int sw_texture_format = SDL_PIXELFORMAT_ABGR8888;
 
+#ifdef SRB2_IOS
+	// The iOS app is always fullscreen.
+	fullscreen = SDL_TRUE;
+#endif
+
 	realwidth = vid.width;
 	realheight = vid.height;
 
@@ -228,7 +273,9 @@ static void SDLSetMode(INT32 width, INT32 height, SDL_bool fullscreen, SDL_bool 
 	{
 		Impl_CreateWindow(fullscreen);
 		wasfullscreen = fullscreen;
+#ifndef SRB2_IOS
 		SDL_SetWindowSize(window, width, height);
+#endif
 		if (fullscreen)
 		{
 			SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -701,6 +748,9 @@ static void Impl_HandleWindowEvent(SDL_WindowEvent evt)
 			SDLforceUngrabMouse();
 		}
 		memset(gamekeydown, 0, NUMKEYS); // TODO this is a scary memset
+#ifdef SRB2_IOS
+		I_TouchReset();
+#endif
 
 		if (MOUSE_MENU)
 		{
@@ -991,6 +1041,21 @@ void I_GetEvent(void)
 			case SDL_KEYDOWN:
 				Impl_HandleKeyboardEvent(evt.key, evt.type);
 				break;
+#ifdef SRB2_IOS
+			case SDL_FINGERDOWN:
+				I_TouchHandleFingerDown(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, vid.width, vid.height);
+				break;
+			case SDL_FINGERMOTION:
+				I_TouchHandleFingerMotion(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, vid.width, vid.height);
+				break;
+			case SDL_FINGERUP:
+				I_TouchHandleFingerUp(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, vid.width, vid.height);
+				break;
+			case SDL_APP_WILLENTERBACKGROUND:
+			case SDL_APP_TERMINATING:
+				I_TouchReset();
+				break;
+#endif
 			case SDL_TEXTINPUT:
 				Impl_HandleTextEvent(evt.text);
 				break;
@@ -1245,6 +1310,9 @@ void I_UpdateNoBlit(void)
 		if (rendermode == render_soft)
 		{
 			SDL_RenderCopy(renderer, texture, NULL, NULL);
+#ifdef SRB2_IOS
+			I_TouchRender(renderer, vid.width, vid.height);
+#endif
 			SDL_RenderPresent(renderer);
 		}
 	}
@@ -1329,6 +1397,9 @@ void I_FinishUpdate(void)
 
 		SDL_RenderClear(renderer);
 		SDL_RenderCopy(renderer, texture, &src_rect, NULL);
+#ifdef SRB2_IOS
+		I_TouchRender(renderer, src_rect.w, src_rect.h);
+#endif
 		SDL_RenderPresent(renderer);
 	}
 #ifdef HWRENDER
@@ -1431,6 +1502,14 @@ const char *VID_GetModeName(INT32 modeNum)
 
 INT32 VID_GetModeForSize(INT32 w, INT32 h)
 {
+#ifdef SRB2_IOS
+	// The iOS resolution always follows the display. Report the 640x480
+	// entry so that saved/default settings still trigger a mode change;
+	// VID_SetMode() then applies the native aspect resolution.
+	(void)w;
+	(void)h;
+	return 17;
+#else
 	int i;
 	for (i = 0; i < MAXWINMODES; i++)
 	{
@@ -1440,6 +1519,7 @@ INT32 VID_GetModeForSize(INT32 w, INT32 h)
 		}
 	}
 	return -1;
+#endif
 }
 
 void VID_PrepareModeList(void)
@@ -1635,9 +1715,16 @@ INT32 VID_SetMode(INT32 modeNum)
 	if (modeNum >= MAXWINMODES)
 		modeNum = MAXWINMODES-1;
 
+#ifdef SRB2_IOS
+	Impl_IOSUpdateNativeResolution();
+	vid.width = ios_width;
+	vid.height = ios_height;
+	vid.modenum = modeNum;
+#else
 	vid.width = windowedModes[modeNum][0];
 	vid.height = windowedModes[modeNum][1];
 	vid.modenum = modeNum;
+#endif
 
 	//Impl_SetWindowName("SRB2 "VERSIONSTRING);
 	src_rect.w = vid.width;
@@ -1659,11 +1746,17 @@ static SDL_bool Impl_CreateWindow(SDL_bool fullscreen)
 	if (window != NULL)
 		return SDL_FALSE;
 
+#ifdef SRB2_IOS
+	(void)fullscreen;
+	(void)borderlesswindow;
+	flags |= SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_ALLOW_HIGHDPI;
+#else
 	if (fullscreen)
 		flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 
 	if (borderlesswindow)
 		flags |= SDL_WINDOW_BORDERLESS;
+#endif
 
 #ifdef HWRENDER
 	if (vid.glstate == VID_GL_LIBRARY_LOADED)
@@ -1771,6 +1864,16 @@ void I_StartupGraphics(void)
 	disable_fullscreen = M_CheckParm("-win") ? 1 : 0;
 
 	keyboard_started = true;
+
+#ifdef SRB2_IOS
+	// Do not synthesize mouse clicks from touches; the touch overlay reads
+	// SDL_FINGER* events directly. High-DPI rendering and a hidden home
+	// indicator are desired on iOS.
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+	SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "1");
+	SDL_SetHint(SDL_HINT_VIDEO_HIGHDPI_DISABLED, "0");
+	I_TouchInit();
+#endif
 
 #if !defined(HAVE_TTF)
 	// Previously audio was init here for questionable reasons?
@@ -1994,6 +2097,9 @@ void I_ShutdownGraphics(void)
 #endif
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 	framebuffer = SDL_FALSE;
+#ifdef SRB2_IOS
+	I_TouchShutdown();
+#endif
 }
 #endif
 

@@ -78,6 +78,10 @@
 #include "m_random.h"
 #include "command.h"
 
+#ifdef SRB2_IOS
+#include "sdl/ios/i_ios.h"
+#endif
+
 #ifdef CMAKECONFIG
 #include "config.h"
 #else
@@ -1389,6 +1393,14 @@ void D_SRB2Main(void)
 		}
 
 		configfile[sizeof configfile - 1] = '\0';
+
+#ifdef SRB2_IOS
+		// SDL_GetPrefPath() creates the Application Support folder, but SRB2
+		// appends DEFAULTDIR ("srb2") to it. Create that folder on first launch
+		// so config, savegames and add-ons can be written.
+		if (strcmp(srb2home, ".") != 0)
+			I_mkdir(srb2home, 0755);
+#endif
 	}
 
 	// Create addons dir
@@ -1812,6 +1824,12 @@ const char *D_Home(void)
 
 #ifdef ANDROID
 	return "/data/data/org.srb2/";
+#endif
+
+#ifdef SRB2_IOS
+	// Writable app container (Application Support); iOS apps cannot write
+	// next to the read-only .app bundle.
+	return I_IOSGetHomeDir();
 #endif
 
 	if (M_CheckParm("-home") && M_IsNextParm())

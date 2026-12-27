@@ -40,7 +40,7 @@
 #include "i_ttf.h"
 #endif
 
-#if defined (_WIN32) && !defined (main)
+#if (defined (_WIN32) && !defined (main)) || defined(SRB2_IOS)
 #define SDLMAIN
 #endif
 

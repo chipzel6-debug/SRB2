@@ -83,7 +83,10 @@ typedef LPVOID (WINAPI *p_MapViewOfFile) (HANDLE, DWORD, DWORD, DWORD, SIZE_T);
 #define HAVE_SDLCPUINFO
 
 #if defined (__unix__) || defined(__APPLE__) || defined (UNIXCOMMON)
-#if defined (__linux__) || defined (__HAIKU__) || defined (__EMSCRIPTEN__)
+#if defined(SRB2_IOS)
+#include <sys/statvfs.h>
+#include <sys/types.h>
+#elif defined (__linux__) || defined (__HAIKU__) || defined (__EMSCRIPTEN__)
 #include <sys/statvfs.h>
 #else
 #include <sys/statvfs.h>
@@ -146,7 +149,9 @@ typedef LPVOID (WINAPI *p_MapViewOfFile) (HANDLE, DWORD, DWORD, DWORD, SIZE_T);
 #define O_BINARY 0
 #endif
 
-#ifdef __APPLE__
+#ifdef SRB2_IOS
+#include "ios/i_ios.h"
+#elif defined (__APPLE__)
 #include "macosx/mac_resources.h"
 #endif
 
@@ -3060,7 +3065,7 @@ static const char *locateWad(void)
 		return NULL;
 #endif
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(SRB2_IOS)
 	OSX_GetResourcesPath(returnWadPath);
 	CHECKWADPATH(returnWadPath);
 #endif
@@ -3099,6 +3104,13 @@ static const char *locateWad(void)
 
 const char *I_LocateWad(void)
 {
+#ifdef SRB2_IOS
+	// Game data is embedded read-only inside the .app bundle.
+	const char *waddir = I_IOSGetResourcesDir();
+
+	I_OutputMsg("Looking for WADs in: %s\n", (waddir != NULL) ? waddir : "(app bundle unavailable)");
+	return waddir;
+#else
 	const char *waddir;
 
 	I_OutputMsg("Looking for WADs in: ");
@@ -3118,6 +3130,7 @@ const char *I_LocateWad(void)
 #endif
 	}
 	return waddir;
+#endif
 }
 
 #ifdef __linux__

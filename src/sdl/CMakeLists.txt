@@ -176,7 +176,7 @@ if("${CMAKE_SYSTEM_NAME}" MATCHES Windows)
 		../win32/Srb2win.rc)
 endif()
 
-if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin)
+if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin AND NOT SRB2_CONFIG_IOS)
 	set(MACOSX_BUNDLE_ICON_FILE Srb2mac.icns)
 	set_source_files_properties(macosx/Srb2mac.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 	target_sources(SRB2SDL2 PRIVATE
@@ -196,7 +196,7 @@ else()
 	set_target_properties(SRB2SDL2 PROPERTIES OUTPUT_NAME srb2)
 endif()
 
-if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin)
+if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin AND NOT SRB2_CONFIG_IOS)
 	find_library(CORE_FOUNDATION_LIBRARY "CoreFoundation")
 	target_link_libraries(SRB2SDL2 PRIVATE
 		${CORE_FOUNDATION_LIBRARY}
@@ -212,6 +212,55 @@ if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin)
 		MACOSX_BUNDLE_BUNDLE_VERSION ${SRB2_VERSION}
 
 		RESOURCE "${CMAKE_CURRENT_SOURCE_DIR}/macosx/Srb2mac.icns"
+	)
+elseif(SRB2_CONFIG_IOS)
+	# iOS app bundle source files
+	set(SRB2_IOS_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ios")
+	target_sources(SRB2SDL2 PRIVATE
+		ios/i_ios.c
+		ios/i_ios.h
+		ios/i_touch.c
+		ios/i_touch.h
+	)
+
+	# Launch screen and asset catalog (AppIcon) are compiled by Xcode
+	set_source_files_properties(
+		"${SRB2_IOS_SOURCE_DIR}/LaunchScreen.storyboard"
+		"${SRB2_IOS_SOURCE_DIR}/Assets.xcassets"
+		PROPERTIES MACOSX_PACKAGE_LOCATION "Resources"
+	)
+	target_sources(SRB2SDL2 PRIVATE
+		"${SRB2_IOS_SOURCE_DIR}/LaunchScreen.storyboard"
+		"${SRB2_IOS_SOURCE_DIR}/Assets.xcassets"
+	)
+
+	# Loose icon files are a fallback for CFBundleIconFiles
+	foreach(SRB2_IOS_ICON
+		"icons/AppIcon60x60@2x.png"
+		"icons/AppIcon60x60@3x.png"
+		"icons/AppIcon76x76~ipad.png"
+		"icons/AppIcon76x76@2x~ipad.png"
+		"icons/AppIcon83.5x83.5@2x~ipad.png"
+		"icons/AppIcon1024.png"
+	)
+		set_source_files_properties("${SRB2_IOS_SOURCE_DIR}/${SRB2_IOS_ICON}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+		target_sources(SRB2SDL2 PRIVATE "${SRB2_IOS_SOURCE_DIR}/${SRB2_IOS_ICON}")
+	endforeach()
+
+	set_target_properties(SRB2SDL2 PROPERTIES
+		MACOSX_BUNDLE_INFO_PLIST "${SRB2_IOS_SOURCE_DIR}/Info.plist.in"
+		MACOSX_BUNDLE_BUNDLE_NAME "Sonic Robo Blast 2"
+		MACOSX_BUNDLE_GUI_IDENTIFIER "${SRB2_IOS_BUNDLE_ID}"
+		MACOSX_BUNDLE_BUNDLE_VERSION "${SRB2_VERSION}"
+		MACOSX_BUNDLE_SHORT_VERSION_STRING "${SRB2_VERSION}"
+		MACOSX_BUNDLE_COPYRIGHT "Sonic Team Junior"
+		XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${SRB2_IOS_BUNDLE_ID}"
+		XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+		XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
+		XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
+		XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO"
+		XCODE_ATTRIBUTE_SUPPORTED_PLATFORMS "iphoneos iphonesimulator"
+		XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@executable_path/Frameworks"
 	)
 endif()
 
@@ -232,16 +281,20 @@ if("${CMAKE_SYSTEM_NAME}" MATCHES Windows)
 	)
 endif()
 
-find_package(SDL2 CONFIG REQUIRED)
-find_package(SDL2 REQUIRED)
+if(NOT SRB2_CONFIG_IOS)
+	find_package(SDL2 CONFIG REQUIRED)
+	find_package(SDL2 REQUIRED)
+endif()
 if(TARGET SDL2main)
 	target_link_libraries(SRB2SDL2 PRIVATE SDL2main)
 endif()
 target_compile_definitions(SRB2SDL2 PRIVATE -DDIRECTFULLSCREEN -DHAVE_SDL)
 target_include_directories(SRB2SDL2 PRIVATE ${SDL2_INCLUDE_DIR})
 
-find_package(SDL2_mixer_ext CONFIG QUIET)
-find_package(SDL2_mixer_ext QUIET)
+if(NOT SRB2_CONFIG_IOS)
+	find_package(SDL2_mixer_ext CONFIG QUIET)
+	find_package(SDL2_mixer_ext QUIET)
+endif()
 if(TARGET SDL2_mixer_ext::SDL2_mixer_ext OR TARGET SDL2_mixer_ext::SDL2_mixer_ext_Static OR TARGET SDL2_mixer_ext OR TARGET SDL2_mixer_ext_Static)
 	if(NOT TARGET SDL2_mixer_ext::SDL2_mixer_ext_Static AND TARGET SDL2_mixer_ext_Static)
 	add_library(SDL2_mixer_ext::SDL2_mixer_ext_Static ALIAS SDL2_mixer_ext_Static)
@@ -263,8 +316,10 @@ if(TARGET SDL2_mixer_ext::SDL2_mixer_ext OR TARGET SDL2_mixer_ext::SDL2_mixer_ex
 	message(STATUS "SDL2_mixer_ext found, skipping SDL2_mixer")
 else()
 	message(STATUS "SDL2_mixer_ext not found, going to try SDL2_mixer")
-	find_package(SDL2_mixer CONFIG QUIET)
-	find_package(SDL2_mixer QUIET)
+	if(NOT SRB2_CONFIG_IOS)
+		find_package(SDL2_mixer CONFIG QUIET)
+		find_package(SDL2_mixer QUIET)
+	endif()
 	if(TARGET SDL2_mixer::SDL2_mixer OR TARGET SDL2_mixer::SDL2_mixer-static OR TARGET SDL2_mixer OR TARGET SDL2_mixer_Static)
 		if(NOT TARGET SDL2_mixer::SDL2_mixer-static AND TARGET SDL2_mixer_Static)
 		add_library(SDL2_mixer::SDL2_mixer-static ALIAS SDL2_mixer_Static)
@@ -312,11 +367,15 @@ else()
 endif()
 
 #### Installation ####
-if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin)
+if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin AND NOT SRB2_CONFIG_IOS)
 	install(TARGETS SRB2SDL2
 		BUNDLE DESTINATION .
 	)
 	set_property(TARGET SRB2SDL2 PROPERTY INSTALL_RPATH_USE_LINK_PATH ON)
+elseif(SRB2_CONFIG_IOS)
+	install(TARGETS SRB2SDL2
+		BUNDLE DESTINATION .
+	)
 else()
 	install(TARGETS SRB2SDL2 SRB2SDL2
 		RUNTIME DESTINATION .
@@ -342,7 +401,7 @@ endif()
 # is only available to us at this step. Read the link: ${CMAKE_INSTALL_PREFIX} at
 # this current step points to the CMAKE build folder, NOT the folder that CPACK uses.
 # Therefore, it makes sense to escape that var, but not the other.
-if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin)
+if("${CMAKE_SYSTEM_NAME}" MATCHES Darwin AND NOT SRB2_CONFIG_IOS)
 	install(CODE "
 		include(BundleUtilities)
 		fixup_bundle(\"\${CMAKE_INSTALL_PREFIX}/${CPACK_PACKAGE_DESCRIPTION_SUMMARY}.app\"

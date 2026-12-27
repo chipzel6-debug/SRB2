@@ -111,6 +111,7 @@ static pauseddownload_t *pauseddownload = NULL;
 
 file_download_t filedownload;
 
+#ifdef HAVE_CURL
 static CURL *http_handle;
 static char curl_errbuf[CURL_ERROR_SIZE];
 static CURLM *multi_handle;
@@ -122,6 +123,7 @@ static UINT32 curl_origfilesize;
 static UINT32 curl_origtotalfilesize;
 static char *curl_realname = NULL;
 static fileneeded_t *curl_curfile = NULL;
+#endif
 HTTP_login *curl_logins;
 
 luafiletransfer_t *luafiletransfers = NULL;
@@ -1586,6 +1588,7 @@ void Command_Downloads_f(void)
 		}
 }
 
+#ifdef HAVE_CURL
 static size_t curlwrite_data(void *ptr, size_t size, size_t nmemb, FILE *stream)
 {
     return fwrite(ptr, size, nmemb, stream);
@@ -1734,6 +1737,14 @@ boolean CURLPrepareFile(const char* url, int dfilenum)
 
 	return false;
 }
+#else
+boolean CURLPrepareFile(const char *url, int dfilenum)
+{
+	(void)url;
+	(void)dfilenum;
+	return false;
+}
+#endif
 
 void CURLAbortFile(void)
 {
@@ -1744,6 +1755,7 @@ void CURLAbortFile(void)
 	I_unlock_mutex(downloadmutex);
 }
 
+#ifdef HAVE_CURL
 void CURLGetFile(void)
 {
 	I_lock_mutex(&downloadmutex);
@@ -1855,6 +1867,11 @@ void CURLGetFile(void)
 	filedownload.http_running = false;
 	I_unlock_mutex(downloadmutex);
 }
+#else
+void CURLGetFile(void)
+{
+}
+#endif
 
 HTTP_login *
 CURLGetLogin (const char *url, HTTP_login ***return_prev_next)

@@ -701,6 +701,26 @@ void G_DefineDefaultControls(void)
 	gamecontroldefault[gcs_fps][GC_CUSTOM2    ][0] = 'x';
 	gamecontroldefault[gcs_fps][GC_CUSTOM3    ][0] = 'c';
 
+#ifdef SRB2_IOS
+	// The touch D-pad sends arrow keys, so make the default iOS scheme use
+	// the arrow keys for movement and turning. The touch strafe buttons send
+	// Q and E, and the touch fire button sends Right Ctrl (set above). WASD is
+	// kept as a second binding for physical keyboards.
+	gamecontroldefault[gcs_fps][GC_FORWARD    ][0] = KEY_UPARROW;
+	gamecontroldefault[gcs_fps][GC_FORWARD    ][1] = 'w';
+	gamecontroldefault[gcs_fps][GC_BACKWARD   ][0] = KEY_DOWNARROW;
+	gamecontroldefault[gcs_fps][GC_BACKWARD   ][1] = 's';
+	gamecontroldefault[gcs_fps][GC_TURNLEFT   ][0] = KEY_LEFTARROW;
+	gamecontroldefault[gcs_fps][GC_TURNLEFT   ][1] = 'a';
+	gamecontroldefault[gcs_fps][GC_TURNRIGHT  ][0] = KEY_RIGHTARROW;
+	gamecontroldefault[gcs_fps][GC_TURNRIGHT  ][1] = 'd';
+	gamecontroldefault[gcs_fps][GC_STRAFELEFT ][0] = 'q';
+	gamecontroldefault[gcs_fps][GC_STRAFERIGHT][0] = 'e';
+	gamecontroldefault[gcs_fps][GC_LOOKUP     ][0] = KEY_PGUP;
+	gamecontroldefault[gcs_fps][GC_LOOKDOWN   ][0] = KEY_PGDN;
+	gamecontroldefault[gcs_fps][GC_CENTERVIEW ][0] = KEY_END;
+#endif
+
 	// Platform game controls (arrow keys), currently unused
 	gamecontroldefault[gcs_platform][GC_FORWARD    ][0] = KEY_UPARROW;
 	gamecontroldefault[gcs_platform][GC_BACKWARD   ][0] = KEY_DOWNARROW;
