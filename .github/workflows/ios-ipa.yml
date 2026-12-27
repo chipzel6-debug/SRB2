@@ -7,6 +7,9 @@ on:
       - "freebuff/6d9c74fb83aafc31a23e9fcb"
     tags:
       - "v*"
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
 
 permissions:
   contents: read
@@ -14,8 +17,10 @@ permissions:
 jobs:
   build-ios-ipa:
     name: Build unsigned iOS IPA
-    # Xcode cross-compiles the arm64 device app from an Intel Mac. The arm64
-    # macOS runner label can sit in the queue for a long time or be cancelled.
+    # Xcode cross-compiles the arm64 device app from an Intel Mac. GitHub
+    # often cancels queued arm64 macOS jobs after 15 minutes when capacity is
+    # short; the Intel label is acquired much more reliably (but can still be
+    # cancelled before it starts, in which case re-run the workflow).
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
