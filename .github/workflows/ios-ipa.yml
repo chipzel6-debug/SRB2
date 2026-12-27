@@ -39,7 +39,32 @@ jobs:
       - name: Build IPA
         run: |
           chmod +x scripts/ios/build_ipa.sh
-          scripts/ios/build_ipa.sh --output dist/SRB2-iOS-unsigned.ipa
+          set -o pipefail
+          scripts/ios/build_ipa.sh --output dist/SRB2-iOS-unsigned.ipa 2>&1 | tee build.log
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            {
+              grep -nE "error:|error \[|fatal error|CMake Error|ld: |Undefined symbols|The following build commands failed|xcodebuild: error|FAILED:" build.log | head -60
+              echo "--- last 40 lines of build.log ---"
+              tail -40 build.log
+            } | while IFS= read -r line; do
+              line="${line//%/%25}"
+              line="${line//$'\r'/}"
+              echo "::error::$line"
+            done
+          fi
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
