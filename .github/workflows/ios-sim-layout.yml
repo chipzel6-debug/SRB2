@@ -10,147 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  sim-layout:
-    runs-on: macos-26-intel
-    timeout-minutes: 35
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Show toolchain and simulators
-        run: |
-          mkdir -p build/simout
-          {
-            uname -m
-            xcodebuild -version
-            xcrun --sdk iphonesimulator --show-sdk-version
-            cmake --version
-            command -v ninja || true
-            xcrun simctl list runtimes
-            xcrun simctl list devicetypes | grep -i "iPhone 13" || true
-            xcrun simctl list devices available | head -80
-          } > build/simout/toolchain.log 2>&1
-          cat build/simout/toolchain.log
-
-      - name: Fetch and patch SDL2
-        run: |
-          set -e
-          mkdir -p build/sim-sdl2-src
-          curl -fL --retry 5 -o build/sdl2.tar.gz https://github.com/libsdl-org/SDL/archive/refs/tags/release-2.32.10.tar.gz
-          tar xzf build/sdl2.tar.gz -C build/sim-sdl2-src --strip-components=1
-          patch -p1 -d build/sim-sdl2-src < cmake/ios/patches/sdl2-uikit-orientation.patch
-
-      - name: Configure and build probe
-        run: |
-          set -o pipefail
-          if command -v ninja >/dev/null; then GEN=Ninja; else GEN="Unix Makefiles"; fi
-          echo "generator=$GEN"
-          cmake -S tests/ios/simrepro -B build/simrepro -G "$GEN" \
-            -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_SYSROOT=iphonesimulator \
-            -DCMAKE_OSX_ARCHITECTURES=x86_64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DSDL2_SRC="$PWD/build/sim-sdl2-src" 2>&1 | tee build/simout/configure.log
-          cmake --build build/simrepro --target simrepro --parallel 4 2>&1 | tee build/simout/build.log
-          find build/simrepro -type d -name 'simrepro.app' -print | tee build/simout/app.txt
-
-      - name: Boot simulator
-        timeout-minutes: 15
-        run: |
-          set -u
-          exec > >(tee -a build/simout/sim.log) 2>&1
-          run_limit() {
-            local secs="$1"; shift
-            perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
-          }
-          RUNTIME=""
-          for attempt in 1 2 3 4; do
-            RUNTIME=$(run_limit 60 xcrun simctl list runtimes -j 2>/dev/null | python3 -c '
-          import json, sys
-          data = json.load(sys.stdin)
-          out = []
-          for rt in data.get("runtimes", []):
-              if rt.get("isAvailable") and "iOS" in rt.get("name", ""):
-                  out.append((rt.get("version", ""), rt.get("identifier")))
-          out.sort()
-          print(out[-1][1] if out else "")
-          ' 2>/dev/null)
-            if [ -n "$RUNTIME" ]; then break; fi
-            echo "runtime list attempt $attempt empty, retrying"
-            sleep 5
-          done
-          if [ -z "$RUNTIME" ]; then RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-5; fi
-          echo "runtime=$RUNTIME"
-          DEVICE=""
-          DEVTYPE=$(run_limit 30 xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-13)' | head -1 | tr -d ')')
-          echo "devicetype=$DEVTYPE"
-          for attempt in 1 2 3; do
-            if [ -n "$DEVTYPE" ] && [ -n "$RUNTIME" ]; then
-              DEVICE=$(run_limit 60 xcrun simctl create "SimRepro iPhone 13" "$DEVTYPE" "$RUNTIME" 2>/dev/null || true)
-            fi
-            echo "create attempt $attempt device=$DEVICE"
-            if [ -n "$DEVICE" ]; then break; fi
-            sleep 5
-          done
-          if [ -z "$DEVICE" ]; then
-            DEVICE=$(run_limit 60 xcrun simctl list devices available | grep -E "iPhone (13|17) \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-            echo "fallback existing device=$DEVICE"
-          fi
-          echo "$DEVICE" > build/simout/udid.txt
-          if [ -z "$DEVICE" ]; then
-            echo "no simulator device"
-            exit 1
-          fi
-          run_limit 60 xcrun simctl boot "$DEVICE"
-          echo "boot rc=$?"
-          run_limit 720 xcrun simctl bootstatus "$DEVICE" -b
-          echo "bootstatus rc=$?"
-          run_limit 20 xcrun simctl list devices | grep -F "$DEVICE" || true
-          run_limit 180 xcrun simctl bootstatus "$DEVICE" -b
-          echo "second bootstatus rc=$?"
-
-      - name: Run app in simulator
-        timeout-minutes: 4
-        run: |
-          set +e
-          exec > >(tee -a build/simout/run.log) 2>&1
-          run_limit() {
-            local secs="$1"; shift
-            perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
-          }
-          DEVICE=$(cat build/simout/udid.txt)
-          APP=$(find build/simrepro -type d -name 'simrepro.app' | head -1)
-          echo "device=$DEVICE app=$APP"
-          ls -l "$APP"
-          run_limit 60 xcrun simctl install "$DEVICE" "$APP"
-          echo "install rc=$?"
-          run_limit 30 xcrun simctl launch "$DEVICE" org.srb2.simrepro
-          echo "launch rc=$?"
-          sleep 10
-          run_limit 30 xcrun simctl io "$DEVICE" screenshot build/simout/launch.png
-          echo "screenshot rc=$?"
-          DATA=$(run_limit 30 xcrun simctl get_app_container "$DEVICE" org.srb2.simrepro data)
-          echo "data=$DATA"
-          cp "$DATA/Documents/diag.txt" build/simout/diag.txt
-          echo "diag cp rc=$?"
-          run_limit 60 xcrun simctl spawn "$DEVICE" log show --last 2m --style compact --predicate 'process == "simrepro"' > build/simout/app.log 2>&1
-          run_limit 30 xcrun simctl terminate "$DEVICE" org.srb2.simrepro
-          echo "done"
-
-      - name: Upload simulator results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-sim-layout
-          path: |
-            build/simout
-          if-no-files-found: warn
-          retention-days: 7
-
   sim-game:
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -161,7 +23,7 @@ jobs:
           path: |
             build/ios-assets
             build/ios-unsigned/_deps
-          key: ios-deps-macOS-X64-v1
+          key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Configure and build SRB2 for simulator
         run: |
@@ -222,7 +84,7 @@ jobs:
           done
           if [ -z "$RUNTIME" ]; then RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-5; fi
           DEVICE=""
-          DEVTYPE=$(run_limit 30 xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-13)' | head -1 | tr -d ')')
+          DEVTYPE=$(run_limit 30 xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-13)' | head -1 | tr -d ')' || true)
           echo "devicetype=$DEVTYPE runtime=$RUNTIME"
           for attempt in 1 2 3; do
             if [ -n "$DEVTYPE" ] && [ -n "$RUNTIME" ]; then
@@ -233,7 +95,8 @@ jobs:
             sleep 5
           done
           if [ -z "$DEVICE" ]; then
-            DEVICE=$(run_limit 60 xcrun simctl list devices available | grep -E "iPhone (13|17) \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+            DEVICE=$(run_limit 60 xcrun simctl list devices available | grep -E "iPhone (13|17) \\(" | head -1 | sed -E 's/.*\\(([0-9A-F-]{36})\\).*/\\1/' || true)
+            echo "fallback existing device=$DEVICE"
           fi
           echo "$DEVICE" > build/simgameout/udid.txt
           echo "device=$DEVICE"
@@ -244,9 +107,10 @@ jobs:
           echo "bootstatus rc=$?"
           run_limit 180 xcrun simctl bootstatus "$DEVICE" -b
           echo "second bootstatus rc=$?"
+          sleep 20
 
       - name: Run SRB2 in simulator
-        timeout-minutes: 4
+        timeout-minutes: 15
         run: |
           set +e
           exec > >(tee -a build/simgameout/run.log) 2>&1
@@ -258,17 +122,25 @@ jobs:
           APP=$(find build/sim-game -type d -name 'SonicRoboBlast2.app' | head -1)
           echo "device=$DEVICE app=$APP"
           ls -la "$APP" | head -20
-          run_limit 60 xcrun simctl install "$DEVICE" "$APP"
+          run_limit 180 xcrun simctl install "$DEVICE" "$APP"
           echo "install rc=$?"
-          run_limit 30 xcrun simctl launch "$DEVICE" org.srb2.simios
-          echo "launch rc=$?"
-          sleep 12
-          run_limit 30 xcrun simctl io "$DEVICE" screenshot build/simgameout/launch.png
+          sleep 5
+          for attempt in 1 2 3; do
+            run_limit 120 xcrun simctl launch "$DEVICE" org.srb2.simios
+            rc=$?
+            echo "launch attempt $attempt rc=$rc"
+            if [ "$rc" = 0 ]; then break; fi
+            sleep 5
+          done
+          sleep 25
+          run_limit 60 xcrun simctl spawn "$DEVICE" launchctl list 2>&1 | grep -i srb2 || true
+          run_limit 90 xcrun simctl io "$DEVICE" screenshot build/simgameout/launch.png
           echo "screenshot rc=$?"
-          sleep 4
-          run_limit 30 xcrun simctl io "$DEVICE" screenshot build/simgameout/launch2.png
+          sleep 5
+          run_limit 90 xcrun simctl io "$DEVICE" screenshot build/simgameout/launch2.png
           echo "screenshot2 rc=$?"
-          run_limit 60 xcrun simctl spawn "$DEVICE" log show --last 2m --style compact --predicate 'process == "SonicRoboBlast2"' > build/simgameout/app.log 2>&1
+          run_limit 90 xcrun simctl spawn "$DEVICE" log show --last 3m --style compact --predicate 'process == "SonicRoboBlast2"' > build/simgameout/app.log 2>&1
+          echo "log rc=$?"
           run_limit 30 xcrun simctl terminate "$DEVICE" org.srb2.simios
           echo "done"
 
