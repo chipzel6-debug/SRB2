@@ -34,7 +34,7 @@ jobs:
           set -o pipefail
           mkdir -p build/simrepro-logs
           cp src/sdl/ios/LaunchScreen.storyboard tests/ios/simrepro/LaunchScreen.storyboard
-          timeout 300 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
+          perl -e 'alarm shift; exec @ARGV' 300 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
@@ -44,7 +44,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          timeout 600 cmake --build build/simrepro --config Release -- -CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/simrepro-logs/build.log
+          perl -e 'alarm shift; exec @ARGV' 600 cmake --build build/simrepro --config Release -- -CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/simrepro-logs/build.log
 
       - name: Run in simulator and capture
         run: |
