@@ -256,6 +256,13 @@ for file in Info.plist srb2.pk3 zones.pk3 characters.pk3 music.pk3 models.dat; d
 	fi
 done
 [[ -x "${APP_PATH}/SonicRoboBlast2" ]] || die "executable is missing from ${APP_PATH}"
+for resource in Assets.car LaunchScreen.storyboardc; do
+	if [[ ! -e "${APP_PATH}/${resource}" ]]; then
+		echo "Contents of ${APP_PATH}:" >&2
+		ls -la "${APP_PATH}" >&2 || true
+		die "'${resource}' is missing from ${APP_PATH}; the app icon or launch screen was not compiled"
+	fi
+done
 plutil -lint "${APP_PATH}/Info.plist" >/dev/null || die "Info.plist is not valid"
 PLIST_BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw -o - "${APP_PATH}/Info.plist")"
 if [[ ! -d "${APP_PATH}/models/PLAY" ]]; then

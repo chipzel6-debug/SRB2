@@ -223,29 +223,22 @@ elseif(SRB2_CONFIG_IOS)
 		ios/i_touch.h
 	)
 
-	# Launch screen and asset catalog (AppIcon) are compiled by Xcode
+	# Launch screen and asset catalog (AppIcon) are compiled by Xcode.
+	# Source file properties are visible only to targets created in the
+	# same directory, and SRB2SDL2 is created in src/CMakeLists.txt, so set
+	# the property in the target's directory scope. Without TARGET_DIRECTORY
+	# the files were left out of the Xcode Copy Bundle Resources phase and
+	# the app had no icon or launch screen.
 	set_source_files_properties(
 		"${SRB2_IOS_SOURCE_DIR}/LaunchScreen.storyboard"
 		"${SRB2_IOS_SOURCE_DIR}/Assets.xcassets"
+		TARGET_DIRECTORY SRB2SDL2
 		PROPERTIES MACOSX_PACKAGE_LOCATION "Resources"
 	)
 	target_sources(SRB2SDL2 PRIVATE
 		"${SRB2_IOS_SOURCE_DIR}/LaunchScreen.storyboard"
 		"${SRB2_IOS_SOURCE_DIR}/Assets.xcassets"
 	)
-
-	# Loose icon files are a fallback for CFBundleIconFiles
-	foreach(SRB2_IOS_ICON
-		"icons/AppIcon60x60@2x.png"
-		"icons/AppIcon60x60@3x.png"
-		"icons/AppIcon76x76~ipad.png"
-		"icons/AppIcon76x76@2x~ipad.png"
-		"icons/AppIcon83.5x83.5@2x~ipad.png"
-		"icons/AppIcon1024.png"
-	)
-		set_source_files_properties("${SRB2_IOS_SOURCE_DIR}/${SRB2_IOS_ICON}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
-		target_sources(SRB2SDL2 PRIVATE "${SRB2_IOS_SOURCE_DIR}/${SRB2_IOS_ICON}")
-	endforeach()
 
 	set_target_properties(SRB2SDL2 PROPERTIES
 		MACOSX_BUNDLE_INFO_PLIST "${SRB2_IOS_SOURCE_DIR}/Info.plist.in"
