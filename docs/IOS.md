@@ -21,6 +21,19 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   arm64 app, the game data, the compiled app icon and launch screen, and the
   full-screen software frame fix (960x600 logical frame stretched to the
   display, patched SDL2 2.32.10, and the UIKit view-size helper).
+  The latest build, GitHub Actions run
+  [52368856305](https://github.com/chipzel6-debug/SRB2/actions/runs/52368856305)
+  (commit `aa4ed5345`), completed successfully at 2026-12-28T19:59:11Z. Its
+  `SRB2-iOS-unsigned-ipa` artifact (id `18081918496`, 175,986,595 bytes,
+  created 2026-12-28T19:59:07Z) holds `SRB2-iOS-unsigned.ipa` (176,094,292
+  bytes, SHA-256
+  `b5fe4d40afcc3a414c0576e33fdc50ee5ef0595d1fe8b5ca45065f4c11ddd4dd`) with
+  `UIDesignRequiresCompatibility` true in `Info.plist`, the full landscape
+  window and view fitting helper, the Twin Stick controls with the right-side
+  camera stick below the pause button, and the keyboard popup fix. It is
+  unsigned and has not been run on a real device. A copy for download is at
+  `https://temp.sh/rGdAt/SRB2-iOS-unsigned.ipa` (expires 2026-12-31
+  20:04:15 UTC; the page has a download button that sends a POST request).
   Earlier successful runs
   [52245846340](https://github.com/chipzel6-debug/SRB2/actions/runs/52245846340)
   (commit `dc3530980`),
@@ -68,6 +81,19 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   on a real iPhone, audio, touch input in game, controllers, and online play
   on a device are not verified by the project; see
   [Verification](#verification).
+- After using the run 52267971792 IPA, the user reported on an iPhone 13 with
+  iOS 26 that the game worked better, but that the screen filled the display
+  only after enabling a "compatibility mode" option in their signing tool,
+  that the camera turned by itself when the left joystick moved the player,
+  that they wanted a separate camera joystick on the right side below the
+  pause button, and that SRB2 sometimes opened the on-screen keyboard when
+  starting a new save game. The compatibility option is understood as the
+  signer setting `UIDesignRequiresCompatibility` to true (in Feather this is
+  the "Disable Liquid Glass" experiment), so commit `aa4ed5345` sets that key
+  in `Info.plist.in` and also forces the full landscape UIWindow and SDL view
+  size on iPhone. The same commit adds the right camera stick, switches the
+  iOS default play style to Twin Stick (Old Analog) with a one-time config
+  migration, and limits the on-screen keyboard to real text-entry fields.
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
   unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
   push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
@@ -161,26 +187,45 @@ signing (7-day expiry); a paid developer account gives longer-lived builds.
 
 The touch overlay is always shown on iOS:
 
-- **Left D-pad**: move, turn, and navigate menus (8 directions, arrow keys).
-- **L / STRAFE and R / STRAFE** (above the D-pad): strafe left and right
-  (Q and E keys).
+- **Left stick** (bottom left): move the player relative to the camera
+  (arrow up/down, Q/E strafe). The player faces the way they move and the
+  camera does not turn by itself. In menus it sends arrow keys.
+- **Camera stick** (labelled **CAM**, right side, below the pause button): turn
+  the camera left/right (arrow keys) and tilt it up/down (Page Up/Page Down)
+  while pushed. Letting go up or down levels the view with a short Center View
+  (End) pulse; the horizontal direction stays where it was set. In menus it
+  sends arrow keys.
+- **L / STRAFE and R / STRAFE** (above the left stick): strafe left and right
+  (Q and E keys) during gameplay.
 - **A / JUMP**: jump in game, confirm in menus.
 - **B / SPIN**: spin in game.
 - **C / FIRE** (left of Spin and Jump): fire and toss rings in game
   (Right Ctrl key).
 - **Start (pause icon, top right)**: pause/menu and back in menus (Escape).
 
-On first run with a fresh config, the iOS default control scheme maps arrow
-keys and WASD to forward/back/turn and Q/E to strafe left/right, so the touch
-D-pad and STRAFE buttons work without changing settings. The touch buttons
-send fixed events: arrow keys for the D-pad, Q and E for L/R STRAFE, Joystick
-1 buttons 0 and 2 for A/JUMP and B/SPIN, Right Ctrl for C/FIRE, and Escape for
-Start. If you remap those actions in the Options menu, the touch buttons keep
-sending the original events, so touch play depends on the default bindings.
-Physical controllers supported by SDL2's GameController API (MFi and
-compatible controllers) can be used beside the touch overlay, but this has not
-been tested on a device. The overlay layout is fixed; there are no on-screen
-size or opacity settings.
+The iOS port uses the Old Analog play style, named **Twin Stick** in the iOS
+Playstyle menu: the left stick moves relative to the camera and only the
+camera stick turns the camera. When this build first loads an older iOS
+`config.cfg` that uses Automatic (configanalog On and directionchar not
+Camera, where the camera turns with the player), it switches that config once
+to Twin Stick with the hidden saved `ios_twinstick` cvar. The Options -> Player
+1 Controls -> Playstyle menu on iOS has four choices: Strafe, Manual,
+Automatic, and Twin Stick. A style the player picks later is kept.
+
+The touch controls send the normal default bindings: arrow keys for the left
+stick (up/down, plus left/right in menus), Q/E for left-stick strafing and the
+STRAFE buttons, arrow left/right and Page Up/Page Down for the camera stick,
+End for Center View, Joystick 1 buttons 0 and 2 for A/JUMP and B/SPIN, Right
+Ctrl for C/FIRE, and Escape for Start. In gameplay without analog movement (2D
+levels, or the Strafe, Manual, and Automatic play styles) the left stick's
+left/right sends turn arrows instead of strafing, and the STRAFE buttons still
+send Q/E. WASD is kept as a second binding for physical keyboards. If you
+remap those actions in the Options menu, the touch controls keep sending the
+original events, so touch play depends on the default bindings. Physical
+controllers supported by SDL2's GameController API (MFi and compatible
+controllers) can be used beside the touch overlay, but this has not been
+tested on a device. The overlay layout is fixed; there are no on-screen size
+or opacity settings.
 
 ## Technical overview
 
@@ -223,17 +268,33 @@ size or opacity settings.
     this frame to the display.
   - `i_ios_uikit.m` and `i_ios_uikit.h` provide
     `I_IOSFitWindowToDisplay(SDL_Window *)`. It installs a `setFrame:` hook on
-    SDL's UIKit view class that keeps the view size equal to the bounds of the
-    UIWindow that holds it (the origin is kept for the on-screen keyboard
-    offset), and updates a drifted root view size. It never changes the
-    UIWindow frame and never requests orientation or geometry changes. It is
-    called at startup, when the window is shown or resized, and when the app
-    returns to the foreground.
-  - `i_touch.c` draws the translucent gamepad (D-pad, A/JUMP, B/SPIN,
-    C/FIRE, L/R STRAFE, and Start) with `SDL_RenderGeometry` and posts normal
-    SRB2 key events (`D_PostEvent`).
+    SDL's UIKit view class and a `layoutSubviews` hook on SDL's UIWindow class.
+    On iPhone every app window fills the display, so the helper makes the
+    window and SDL view use the full display size in landscape (long side by
+    short side, from `UIScreen` and `UIWindowScene` bounds), even if UIKit
+    still holds the portrait size from launch. On iPad a window is resized only
+    when its size already matches the full display, so Split View windows stay
+    as they are. The view origin is kept for the on-screen keyboard offset. It
+    is called at startup, when the window is shown, resized, or laid out, and
+    when the app returns to the foreground. It never requests orientation
+    changes.
+  - `i_touch.c` draws the translucent gamepad (left move stick, camera stick
+    labelled CAM below the pause button, A/JUMP, B/SPIN, C/FIRE, L/R STRAFE,
+    and Start) with `SDL_RenderGeometry` and posts normal SRB2 key events
+    (`D_PostEvent`). The held keys are derived from all active fingers and both
+    sticks each time input changes, so a shared key such as Q/E stays held
+    until both the stick and the button release. `I_TouchSetGameplay()` from
+    `I_GetEvent()` switches between menu arrows and gameplay controls and drops
+    held sticks when the mode changes. In Old Analog/Twin Stick gameplay the
+    left stick sends up/down arrows and Q/E strafe, and the camera stick sends
+    left/right arrows and Page Up/Page Down, with a short End pulse to level
+    the view when the vertical tilt is released.
   - `Info.plist.in`, `LaunchScreen.storyboard`, and `Assets.xcassets` provide
     landscape-only iPhone/iPad metadata, a launch screen, and app icons.
+    `Info.plist.in` sets `UIDesignRequiresCompatibility` to true so the app
+    runs in the pre-iOS 26 UIKit compatibility mode (the same result as the
+    "Disable Liquid Glass" option in some signers) and avoids iOS 26 window
+    sizing changes.
     `src/sdl/CMakeLists.txt` marks the storyboard and asset catalog as bundle
     resources with `MACOSX_PACKAGE_LOCATION "Resources"`, set with
     `TARGET_DIRECTORY SRB2SDL2`. CMake source file properties apply only in
@@ -262,8 +323,21 @@ size or opacity settings.
   startup, on window shown/resized/size-changed events, and when the app
   enters the foreground.
 - `src/g_input.c` adjusts the default iOS control bindings for the touch
-  overlay: arrow keys for movement and turning, and Q/E for strafing. Fire
-  stays on Right Ctrl.
+  overlay: arrow keys for movement and turning, Q/E for strafing, Page Up/Page
+  Down for camera tilt, End for Center View, and Right Ctrl for fire. WASD is
+  kept as a second binding.
+- `src/m_menu.h` and `src/m_menu.c` add an `IT_TEXTINPUT` status flag. The
+  on-screen keyboard is enabled only for `IT_CV_STRING` items and
+  `IT_KEYHANDLER` items with this flag (add-on search, server address, and the
+  multiplayer player name), and `M_ClearMenus()` turns it off when menus close.
+  Save-slot, character-select, and other key-handler menus no longer open the
+  keyboard. On iOS the Playstyle menu has a selectable fourth choice, Twin
+  Stick.
+- `src/g_game.c`, `src/m_misc.c`, and `src/netcode/d_netcmd.c` set the iOS
+  default play style to Twin Stick (directionchar Camera, configanalog On) and
+  add a hidden saved `ios_twinstick` cvar. On the first config load with an
+  older config that uses Automatic (configanalog On and directionchar not
+  Camera), the config is switched once to Twin Stick and the cvar is set to 1.
 - `assets/CMakeLists.txt` checks that the game data exists and adds the
   `SRB2_iOS_bundle_assets` target, which depends on `SRB2SDL2` and copies the
   `.pk3` files, docs, `models.dat`, and the `models/` tree into the built
@@ -293,10 +367,11 @@ device-management tooling.
   update alerts are unavailable. Direct-IP connections use the existing UDP
   netcode; iOS asks for local network permission on first use. Online play has
   not been tested on iOS.
-- **Limited touch actions.** The overlay has the D-pad, A (jump), B (spin),
-  C (fire), L/R (strafe), and Start. There are no on-screen look buttons
-  (Page Up and Page Down) or custom buttons, so those extra actions need a
-  physical keyboard or controller.
+- **Limited touch actions.** The overlay has the left move stick, the right
+  camera stick, A (jump), B (spin), C (fire), L/R (strafe), and Start. There
+  are no custom buttons, so other actions need a physical keyboard or
+  controller. In 2D levels the left stick turns like the arrow keys and the
+  STRAFE buttons still strafe.
 - **Audio formats:** Ogg Vorbis, MP3, FLAC, and WAVE music are supported through
   SDL2_mixer. MOD, Opus, WavPack, MIDI, GME, and external-player codecs are
   disabled. The official `music.pk3` uses Ogg Vorbis.
@@ -305,14 +380,16 @@ device-management tooling.
   the Files app yet.
 - **Touch controls are fixed.** There is no settings menu for overlay size,
   opacity, or button layout.
-- **New builds are not yet verified on a real iPhone or iPad.** The user
-  reported that the earlier IPA worked on an iPhone 13 after re-signing, but
-  that the screen did not fill the display (run 52199763411), then stayed in
-  the top-left corner (run 52207814814), then was gone and too high (run
-  52232656032). The SDL2 and renderer viewport changes in run 52245846340 are
-  meant to fix that, but the on-screen fit of the new build, signing,
-  installation, audio, touch input in game, MFi controller input, and
-  performance still need to be checked on hardware.
+- **The latest build is not yet verified on a real iPhone or iPad.** The user
+  reported that the IPA from run 52267971792 worked on an iPhone 13 with iOS
+  26 after re-signing, but that the screen filled the display only after
+  enabling the signer's compatibility mode, that the camera turned when the
+  left joystick moved, and that the keyboard sometimes opened for a new save
+  game. Run 52368856305 adds `UIDesignRequiresCompatibility` and the full
+  landscape window fitting, the camera stick, and the keyboard fix. The
+  on-screen fit without the signer toggle, signing, installation, audio, the
+  camera stick and camera behavior in game, the keyboard fix, MFi controller
+  input, and performance still need to be checked on a device.
 
 ## Verification
 
@@ -331,21 +408,35 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   `i_video.c`, `i_main.c`, `g_input.c`, and `d_netfil.c`, both as-is and with
   `__APPLE__`/`__IPHONEOS__` and stub Apple platform headers supplied to
   activate the Apple-only code paths. No warnings or errors were reported.
+  For the screen-fit, twin-stick, and keyboard changes, the Linux host build
+  was rebuilt and `m_menu.c`, `g_game.c`, `m_misc.c`, `d_netcmd.c`,
+  `sdl/i_video.c`, and `g_input.c` were syntax-checked again with `-DSRB2_IOS`
+  with no warnings or errors. The Objective-C UIKit helper is compiled in CI
+  only.
 - The tracked test `tests/ios/test_touch.c` was compiled on Linux with host
   SDL2 and the SRB2 input code, then exercised under SDL2's dummy video
-  driver: 76 checks passed. Coverage includes the logical frame size
+  driver: 324 checks passed. Coverage includes the logical frame size
   (`I_IOSGetLogicalScreenSize()` gives 960x600 for 844x390 points, 1170x2532
   pixels, 16:9, 4:3, and the invalid-size fallback; 960x600 is an exact
-  multiple of 320x200); D-pad hit testing and 8-direction state changes;
-  jump, spin, fire, strafe left/right, and start hit testing; key
-  press/release events; repeated-finger and multi-touch handling (including
-  forward + strafe left + fire at the same time); `I_TouchReset()` on focus
-  loss with five held controls; the real iOS default bindings from
-  `G_DefineDefaultControls()` (Right Ctrl = fire, Q/E = strafe, JOY1 buttons
-  0/2 = jump/spin); and `I_TouchGetLayout()` checks that every drawn and hit
-  area stays on screen and that no two hit areas overlap at 960x600.
-  Offscreen overlay renders at 960x600 were also inspected for the FIRE and
-  STRAFE buttons.
+  multiple of 320x200); layout checks for 8 controls (move stick, camera
+  stick, jump, spin, fire, strafe left/right, start) at 960x600, 1298x600
+  (iPhone 13 touch aspect), 800x600 (4:3 limit), and 1440x600 (2.4:1 limit):
+  every drawn and hit area is on screen, no two hit areas overlap, and the
+  camera stick is on the right half directly below the pause button with a
+  small hit-area gap; twin-stick gameplay (left stick up/down/left/right sends
+  arrow up/down and Q/E; camera stick sends arrow left/right, Page Up/Page
+  Down, a three-frame End pulse on vertical release, and no pulse on
+  horizontal release); shared Q/E hold and release from the stick and the
+  STRAFE buttons in both orders; digital gameplay mapping (left stick turns
+  with arrows, STRAFE buttons still send Q/E); menu arrow keys from both
+  sticks, ignored STRAFE buttons in menus, and mode switches that drop held
+  sticks and end pulses; jump, spin, fire, strafe, start, dead zones, repeated
+  fingers, multi-touch (move + camera + jump + fire, move + strafe + fire),
+  the real iOS default bindings from `G_DefineDefaultControls()`, and
+  `I_TouchReset()` on focus loss. Offscreen overlay renders at 960x600 (idle,
+  active) and 1298x600 (active) were inspected: the camera stick labelled CAM
+  sits below the pause button and clear of the other controls, and selected
+  directions show highlighted arrows and knobs.
 - The real iOS build was run in the iPhone 13 iOS 26.5 simulator (run
   [52271133628](https://github.com/chipzel6-debug/SRB2/actions/runs/52271133628),
   commit `1a41e2087`, Intel simulator). Four screenshots (`launch.png` to
@@ -390,6 +481,15 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
 - The latest workflow run
+  [52368856305](https://github.com/chipzel6-debug/SRB2/actions/runs/52368856305)
+  (commit `aa4ed5345`) completed successfully at 2026-12-28T19:59:11Z. The job
+  started at 19:39:05Z after a queue from 19:28:56Z and finished at 19:59:11Z.
+  Its `SRB2-iOS-unsigned-ipa` artifact (id `18081918496`, 175,986,595 bytes,
+  created 2026-12-28T19:59:07Z) was downloaded through nightly.link; see the
+  latest downloaded artifact section below. The build compiled the rewritten
+  `i_ios_uikit.m`, `i_touch.c`, and the menu and game changes with the iOS
+  26.5 SDK; the app was not run in a simulator or on a device for this build.
+- The previous workflow run
   [52245846340](https://github.com/chipzel6-debug/SRB2/actions/runs/52245846340)
   (commit `dc3530980`) completed successfully at 2026-12-28T07:32:56Z with the
   strict workflow (the IPA step fails the job if `dist/*.ipa` is missing). Its
@@ -448,6 +548,35 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   directory scope. Commit `3f7eacb2f` fixes that with
   `TARGET_DIRECTORY SRB2SDL2`, removes the unused loose icon copies, and makes
   the build script fail if either compiled resource is missing.
+
+Downloaded artifact (run 52368856305, commit `aa4ed5345`):
+
+- The artifact zip (175,986,595 bytes, SHA-256
+  `040c84b2f6b1f05b243e0a40debff0fc697591a331ff07fba3c26fce4cb2c99b`) passed
+  `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,094,292 bytes, SHA-256
+  `b5fe4d40afcc3a414c0576e33fdc50ee5ef0595d1fe8b5ca45065f4c11ddd4dd`). The
+  IPA passed `unzip -t` and has 401 entries (393 files and 8 directories,
+  196,175,828 bytes before compression). The arm64 executable is 6,340,552
+  bytes (SHA-256
+  `a0f1eef22b4e20a1f37e9db321beac9fa188e3dc2991fdedb62d687525d3aef5`), 560
+  bytes larger than the binary from run 52267971792. It contains the
+  `I_IOSFitWindowToDisplay`, `I_IOSWindowLayoutSubviews`, `I_TouchSetGameplay`,
+  and `I_TouchUpdate` names and the strings `ios_twinstick`, `Twin Stick`,
+  and `Twin Stick, made for touchscreens.`
+- `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
+  `MinimumOSVersion` `15.0`, `DTSDKName` `iphoneos26.5`, `CFBundleIconName`
+  `AppIcon`, `UILaunchStoryboardName` `LaunchScreen`, `UIRequiresFullScreen`
+  true, `UIDesignRequiresCompatibility` true (new in this build),
+  landscape-only orientations for iPhone and iPad, `UIDeviceFamily` 1 and 2,
+  and no `UIApplicationSceneManifest`. `Assets.car`, the app icons,
+  `LaunchScreen.storyboardc`, the `.pk3` files, `models.dat`, and the
+  `models/` tree are in the app root. `srb2.pk3` passed `unzip -t`. There is
+  no `_CodeSignature` directory and no embedded provisioning profile, so the
+  IPA is unsigned as expected.
+- The IPA uploaded to `https://temp.sh/rGdAt/SRB2-iOS-unsigned.ipa` was
+  downloaded again with an iPhone Safari user agent and a POST request (the
+  download button uses POST): the server returned `application/x-ios-app`,
+  176,094,292 bytes, and the file matched the CI IPA byte for byte.
 
 Downloaded artifact (run 52267971792, commit `a7af0a237`):
 
@@ -539,11 +668,14 @@ reported that the game appeared in the top-left corner):
 - There is no `_CodeSignature` directory and no embedded provisioning profile,
   so the IPA is unsigned as expected.
 
-Not verified on device: the on-screen fit of run 52267971792 on a physical
-iPhone, code signing, installation, audio, touch controls in game,
-controllers, and online play. The user reported that the earlier IPA worked
-on an iPhone 13 with iOS 26 after re-signing, but the screen did not fill the
-display, then appeared in the top-left area, and in run 52232656032 was gone
-and too high. The iPhone 13 iOS 26.5 simulator shows the new build fills the
-screen during the intro; the title screen, menus, and gameplay still need a
+Not verified on device: the on-screen fit of run 52368856305 on a physical
+iPhone without the signer compatibility toggle, code signing, installation,
+audio, the camera stick and camera behavior in game, the save-menu keyboard
+fix, controllers, and online play. No simulator run was made for run
+52368856305. The user reported that the IPA from run 52267971792 worked on an
+iPhone 13 with iOS 26 after re-signing, but the screen filled the display
+only with the signer's compatibility mode, the camera turned when the left
+joystick moved, and the keyboard sometimes opened on a new save game. An
+earlier simulator run of run 52271133628 (commit `1a41e2087`) showed the intro
+across the full display; the title screen, menus, and gameplay still need a
 check on hardware.
