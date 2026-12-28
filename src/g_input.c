@@ -702,10 +702,12 @@ void G_DefineDefaultControls(void)
 	gamecontroldefault[gcs_fps][GC_CUSTOM3    ][0] = 'c';
 
 #ifdef SRB2_IOS
-	// The touch D-pad sends arrow keys, so make the default iOS scheme use
-	// the arrow keys for movement and turning. The touch strafe buttons send
-	// Q and E, and the touch fire button sends Right Ctrl (set above). WASD is
-	// kept as a second binding for physical keyboards.
+	// The touch left stick sends arrow up/down in game and the touch camera
+	// stick sends arrow left/right for turning, so make the default iOS scheme
+	// use the arrow keys for movement and turning. The touch sticks and strafe
+	// buttons send Q and E for strafing, the camera stick sends Page Up/Page
+	// Down for looking up/down, and the fire button sends Right Ctrl (set
+	// above). WASD is kept as a second binding for physical keyboards.
 	gamecontroldefault[gcs_fps][GC_FORWARD    ][0] = KEY_UPARROW;
 	gamecontroldefault[gcs_fps][GC_FORWARD    ][1] = 'w';
 	gamecontroldefault[gcs_fps][GC_BACKWARD   ][0] = KEY_DOWNARROW;

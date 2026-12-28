@@ -285,6 +285,10 @@ boolean M_CanShowLevelInList(INT32 mapnum, INT32 gt);
 #define IT_CV_INTEGERSTEP 4096      // if IT_CV_NORMAL and cvar is CV_FLOAT, modify it by 1 instead of 0.0625
 #define IT_CV_FLOATSLIDER 4608      // IT_CV_SLIDER, value modified by 0.0625 instead of 1 (for CV_FLOAT cvars)
 
+// An IT_KEYHANDLER item that accepts typed text (opens the on-screen keyboard
+// on iOS). Only set this on real text-entry items, not on every key handler.
+#define IT_TEXTINPUT 8192
+
 //call/submenu specific
 // There used to be a lot more here but ...
 // A lot of them became redundant with the advent of the Pause menu, so they were removed

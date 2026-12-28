@@ -564,6 +564,18 @@ void M_FirstLoadConfig(void)
 	COM_BufInsertText(va("%s \"%d\"\n", cv_execversion.name, EXECVERSION));
 	CV_ToggleExecVersion(false);
 
+#ifdef SRB2_IOS
+	// Configs from older iOS builds use Automatic, where the camera turns with
+	// the player. Switch them once to Old Analog so the left touch stick moves
+	// relative to the camera and only the right stick turns the camera.
+	if (!cv_ios_twinstick.value)
+	{
+		if (cv_useranalog[0].value && cv_directionchar[0].value != 0)
+			CV_SetValue(&cv_directionchar[0], 0);
+		CV_SetValue(&cv_ios_twinstick, 1);
+	}
+#endif
+
 	// make sure I_Quit() will write back the correct config
 	// (do not write back the config if it crash before)
 	gameconfig_loaded = true;

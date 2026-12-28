@@ -347,9 +347,20 @@ consvar_t cv_useranalog[2] = {
 // deez New User eXperiences
 static CV_PossibleValue_t directionchar_cons_t[] = {{0, "Camera"}, {1, "Movement"}, {2, "Simple Locked"}, {0, NULL}};
 consvar_t cv_directionchar[2] = {
+#ifdef SRB2_IOS
+	// The iOS touch camera stick needs Old Analog: the left stick moves
+	// relative to the camera and the camera turns only with its own stick.
+	CVAR_INIT ("directionchar", "Camera", CV_SAVE|CV_CALL, directionchar_cons_t, DirectionChar_OnChange),
+#else
 	CVAR_INIT ("directionchar", "Movement", CV_SAVE|CV_CALL, directionchar_cons_t, DirectionChar_OnChange),
+#endif
 	CVAR_INIT ("directionchar2", "Movement", CV_SAVE|CV_CALL, directionchar_cons_t, DirectionChar2_OnChange),
 };
+#ifdef SRB2_IOS
+// Set once after the first config load that uses the twin-stick controls, so a
+// later choice in the Playstyle menu is kept as the player selected it.
+consvar_t cv_ios_twinstick = CVAR_INIT ("ios_twinstick", "0", CV_SAVE|CV_NOSHOWHELP, CV_OnOff, NULL);
+#endif
 consvar_t cv_autobrake = CVAR_INIT ("autobrake", "On", CV_SAVE|CV_CALL, CV_OnOff, AutoBrake_OnChange);
 consvar_t cv_autobrake2 = CVAR_INIT ("autobrake2", "On", CV_SAVE|CV_CALL, CV_OnOff, AutoBrake2_OnChange);
 

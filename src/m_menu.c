@@ -517,7 +517,7 @@ typedef enum
 
 static menuitem_t MISC_AddonsMenu[] =
 {
-	{IT_KEYHANDLER | IT_NOTHING, NULL, "", M_HandleAddons, 0},     // dummy menuitem for the control func
+	{IT_KEYHANDLER | IT_NOTHING | IT_TEXTINPUT, NULL, "", M_HandleAddons, 0},     // dummy menuitem for the control func
 };
 
 // ---------------------------------
@@ -929,7 +929,7 @@ static menuitem_t MP_MainMenu[] =
 {
 	{IT_HEADER, NULL, "Join a game", NULL, 0},
 	{IT_STRING|IT_CALL,       NULL, "Server browser...",     M_ConnectMenuModChecks,          12},
-	{IT_STRING|IT_KEYHANDLER, NULL, "Specify server address:", M_HandleConnectIP,    22},
+	{IT_STRING|IT_KEYHANDLER|IT_TEXTINPUT, NULL, "Specify server address:", M_HandleConnectIP,    22},
 	{IT_HEADER, NULL, "Host a game", NULL, 54},
 	{IT_STRING|IT_CALL,       NULL, "Internet/LAN...",       M_StartServerMenu,      66},
 	{IT_STRING|IT_CALL,       NULL, "Splitscreen...",        M_StartSplitServerMenu, 76},
@@ -1013,7 +1013,7 @@ menuitem_t MP_RoomMenu[] =
 
 static menuitem_t MP_PlayerSetupMenu[] =
 {
-	{IT_KEYHANDLER, NULL, "", M_HandleSetupMultiPlayer, 0}, // name
+	{IT_KEYHANDLER | IT_TEXTINPUT, NULL, "", M_HandleSetupMultiPlayer, 0}, // name
 	{IT_KEYHANDLER, NULL, "", M_HandleSetupMultiPlayer, 0}, // skin
 	{IT_KEYHANDLER, NULL, "", M_HandleSetupMultiPlayer, 0}, // colour
 	{IT_KEYHANDLER, NULL, "", M_HandleSetupMultiPlayer, 0}, // default
@@ -2097,8 +2097,13 @@ menu_t OP_PlaystyleDef = {
 
 static void M_UpdateItemOn(void)
 {
-	I_SetTextInputMode((currentMenu->menuitems[itemOn].status & IT_CVARTYPE) == IT_CV_STRING ||
-		(currentMenu->menuitems[itemOn].status & IT_TYPE) == IT_KEYHANDLER);
+	UINT16 status = currentMenu->menuitems[itemOn].status;
+
+	// Only ask for the on-screen keyboard on real text-entry items. Plain key
+	// handler menus (save slots, character select, level select, ...) use the
+	// touch controls and must not pop the keyboard.
+	I_SetTextInputMode((status & IT_CVARTYPE) == IT_CV_STRING
+		|| ((status & IT_TEXTINPUT) != 0 && (status & IT_TYPE) == IT_KEYHANDLER));
 }
 
 static void M_VideoOptions(INT32 choice)
@@ -3790,6 +3795,10 @@ void M_ClearMenus(boolean callexitmenufunc)
 	menuactive = false;
 	hidetitlemap = false;
 
+	// Closing a menu always turns the on-screen keyboard off, including paths
+	// that leave a text item directly (for example entering a server address).
+	I_SetTextInputMode(false);
+
 	I_UpdateMouseGrab();
 }
 
@@ -4466,7 +4475,13 @@ static void M_DrawGenericMenu(void)
 	}
 }
 
-const char *PlaystyleNames[4] = {"\x86Strafe\x80", "Manual", "Automatic", "Old Analog??"};
+const char *PlaystyleNames[4] = {"\x86Strafe\x80", "Manual", "Automatic",
+#ifdef SRB2_IOS
+	"Twin Stick"
+#else
+	"Old Analog??"
+#endif
+};
 const char *PlaystyleDesc[4] = {
 	// Strafe (or Legacy)
 	"A play style resembling\n"
@@ -4507,6 +4522,19 @@ const char *PlaystyleDesc[4] = {
 	,
 
 	// Old Analog
+#ifdef SRB2_IOS
+	"Twin Stick, made for touchscreens.\n"
+	"\n"
+	"Left stick: move the player\n"
+	"relative to the camera. The\n"
+	"player faces where they move.\n"
+	"\n"
+	"Right stick: turn the camera.\n"
+	"Push up or down to tilt it;\n"
+	"let go to level the view.\n"
+	"\n"
+	"The camera never turns by itself."
+#else
 	"I see.\n"
 	"\n"
 	"You really liked the old analog mode,\n"
@@ -4516,6 +4544,7 @@ const char *PlaystyleDesc[4] = {
 	"That's absolutely valid, but I implore\n"
 	"you to try the new Automatic play style\n"
 	"instead!"
+#endif
 };
 
 static UINT8 playstyle_activeplayer = 0, playstyle_currentchoice = 0;
@@ -13647,16 +13676,25 @@ static void M_Setup2PPlaystyleMenu(INT32 choice)
 static void M_DrawPlaystyleMenu(void)
 {
 	size_t i;
+	INT32 cx;
 
 	for (i = 0; i < 4; i++)
 	{
+#ifdef SRB2_IOS
+		// Twin Stick is a normal fourth choice on iOS, so give all four
+		// names room across the 320-pixel base width.
+		cx = (INT32)((i * 2 + 1) * BASEVIDWIDTH / 8);
+		V_DrawCenteredString(cx, 20, (i == playstyle_currentchoice) ? V_YELLOWMAP : 0, PlaystyleNames[i]);
+#else
+		cx = (INT32)((i+1)*BASEVIDWIDTH/4);
 		if (i != 3)
-			V_DrawCenteredString((i+1)*BASEVIDWIDTH/4, 20, (i == playstyle_currentchoice) ? V_YELLOWMAP : 0, PlaystyleNames[i]);
+			V_DrawCenteredString(cx, 20, (i == playstyle_currentchoice) ? V_YELLOWMAP : 0, PlaystyleNames[i]);
+#endif
 
 		if (i == playstyle_currentchoice)
 		{
 			V_DrawFill(20, 40, 280, 150, 159);
-			V_DrawScaledPatch((i+1)*BASEVIDWIDTH/4 - 8, 10, 0, W_CachePatchName("M_CURSOR", PU_CACHE));
+			V_DrawScaledPatch(cx - 8, 10, 0, W_CachePatchName("M_CURSOR", PU_CACHE));
 			V_DrawString(30, 50, V_ALLOWLOWERCASE, PlaystyleDesc[i]);
 		}
 	}
@@ -13673,8 +13711,16 @@ static void M_HandlePlaystyleMenu(INT32 choice)
 
 	case KEY_ENTER:
 		S_StartSound(NULL, sfx_menu1);
+#ifdef SRB2_IOS
+		// 0 = Strafe, 1 = Manual, 2 = Automatic, 3 = Twin Stick
+		CV_SetValue((playstyle_activeplayer ? &cv_directionchar[1] : &cv_directionchar[0]),
+			(playstyle_currentchoice == 1 || playstyle_currentchoice == 2) ? 1 : 0);
+		CV_SetValue((playstyle_activeplayer ? &cv_useranalog[1] : &cv_useranalog[0]),
+			(playstyle_currentchoice >= 2) ? 1 : 0);
+#else
 		CV_SetValue((playstyle_activeplayer ? &cv_directionchar[1] : &cv_directionchar[0]), playstyle_currentchoice ? 1 : 0);
 		CV_SetValue((playstyle_activeplayer ? &cv_useranalog[1] : &cv_useranalog[0]), playstyle_currentchoice/2);
+#endif
 
 		if (playstyle_activeplayer)
 			CV_UpdateCam2Dist();
@@ -13686,12 +13732,20 @@ static void M_HandlePlaystyleMenu(INT32 choice)
 
 	case KEY_LEFTARROW:
 		S_StartSound(NULL, sfx_menu1);
+#ifdef SRB2_IOS
+		playstyle_currentchoice = (playstyle_currentchoice+3)%4;
+#else
 		playstyle_currentchoice = (playstyle_currentchoice+2)%3;
+#endif
 		break;
 
 	case KEY_RIGHTARROW:
 		S_StartSound(NULL, sfx_menu1);
+#ifdef SRB2_IOS
+		playstyle_currentchoice = (playstyle_currentchoice+1)%4;
+#else
 		playstyle_currentchoice = (playstyle_currentchoice+1)%3;
+#endif
 		break;
 	}
 }

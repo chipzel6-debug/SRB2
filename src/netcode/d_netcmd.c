@@ -878,6 +878,9 @@ void D_RegisterClientCommands(void)
 	// deez New User eXperiences
 	CV_RegisterVar(&cv_directionchar[0]);
 	CV_RegisterVar(&cv_directionchar[1]);
+#ifdef SRB2_IOS
+	CV_RegisterVar(&cv_ios_twinstick);
+#endif
 	CV_RegisterVar(&cv_autobrake);
 	CV_RegisterVar(&cv_autobrake2);
 

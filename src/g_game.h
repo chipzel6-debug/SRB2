@@ -60,6 +60,9 @@ extern consvar_t cv_invertmouse2, cv_alwaysfreelook2, cv_chasefreelook2, cv_mous
 
 extern consvar_t cv_useranalog[2], cv_analog[2];
 extern consvar_t cv_directionchar[2];
+#ifdef SRB2_IOS
+extern consvar_t cv_ios_twinstick;
+#endif
 
 typedef enum {
 	CS_LEGACY,

@@ -44,6 +44,11 @@ static int HasEvent(evtype_t type, int key)
 	return 0;
 }
 
+static int HasAnyKeyEnd(void)
+{
+	return HasEvent(ev_keydown, KEY_END) || HasEvent(ev_keyup, KEY_END);
+}
+
 static void Down(SDL_FingerID id, float px, float py, int w, int h)
 {
 	I_TouchHandleFingerDown(id, px / (float)w, py / (float)h, w, h);
@@ -59,6 +64,22 @@ static void Up(SDL_FingerID id, float px, float py, int w, int h)
 	I_TouchHandleFingerUp(id, px / (float)w, py / (float)h, w, h);
 }
 
+/* Push or slide a stick at a fraction of its radius from the center. */
+static void StickDown(SDL_FingerID id, float cx, float cy, float r, float fx, float fy, int w, int h)
+{
+	Down(id, cx + fx * r, cy + fy * r, w, h);
+}
+
+static void StickMotion(SDL_FingerID id, float cx, float cy, float r, float fx, float fy, int w, int h)
+{
+	Motion(id, cx + fx * r, cy + fy * r, w, h);
+}
+
+static void StickUp(SDL_FingerID id, float cx, float cy, float r, float fx, float fy, int w, int h)
+{
+	Up(id, cx + fx * r, cy + fy * r, w, h);
+}
+
 /* Check that the real iOS defaults (built with SRB2_IOS) wire the touch
  * events to the right game controls. */
 static void TestDefaultBindings(void)
@@ -68,13 +89,24 @@ static void TestDefaultBindings(void)
 	Check(gamecontroldefault[gcs_fps][GC_FIRE][0] == KEY_RCTRL,
 		"iOS default Fire uses Right Ctrl (touch C/FIRE)");
 	Check(gamecontroldefault[gcs_fps][GC_STRAFELEFT][0] == 'q',
-		"iOS default Strafe Left uses Q (touch L/STRAFE)");
+		"iOS default Strafe Left uses Q (touch L/STRAFE and left stick)");
 	Check(gamecontroldefault[gcs_fps][GC_STRAFERIGHT][0] == 'e',
-		"iOS default Strafe Right uses E (touch R/STRAFE)");
+		"iOS default Strafe Right uses E (touch R/STRAFE and left stick)");
 	Check(gamecontroldefault[gcs_fps][GC_JUMP][1] == KEY_JOY1 + 0,
 		"iOS default Jump uses JOY1 button 0 (touch A/JUMP)");
 	Check(gamecontroldefault[gcs_fps][GC_SPIN][1] == KEY_JOY1 + 2,
 		"iOS default Spin uses JOY1 button 2 (touch B/SPIN)");
+	Check(gamecontroldefault[gcs_fps][GC_FORWARD][0] == KEY_UPARROW
+		&& gamecontroldefault[gcs_fps][GC_BACKWARD][0] == KEY_DOWNARROW,
+		"iOS default move uses arrow up/down (left stick)");
+	Check(gamecontroldefault[gcs_fps][GC_TURNLEFT][0] == KEY_LEFTARROW
+		&& gamecontroldefault[gcs_fps][GC_TURNRIGHT][0] == KEY_RIGHTARROW,
+		"iOS default camera turn uses arrow left/right (camera stick)");
+	Check(gamecontroldefault[gcs_fps][GC_LOOKUP][0] == KEY_PGUP
+		&& gamecontroldefault[gcs_fps][GC_LOOKDOWN][0] == KEY_PGDN,
+		"iOS default camera tilt uses Page Up/Page Down (camera stick)");
+	Check(gamecontroldefault[gcs_fps][GC_CENTERVIEW][0] == KEY_END,
+		"iOS default Center View uses End (camera stick release pulse)");
 }
 
 /* Check the logical size chosen for real displays. SRB2 draws its base
@@ -110,24 +142,28 @@ typedef struct
 } ControlCircle;
 
 /* Check the layout returned by I_TouchGetLayout(): every control must fit on
- * screen and no two touch targets may overlap. */
+ * screen and no two touch targets may overlap. Also check that the camera
+ * stick sits on the right side, directly below the pause button. */
 static void CheckLayout(int w, int h)
 {
 	i_touch_layout_t l;
-	ControlCircle c[7];
+	ControlCircle c[8];
 	char label[160];
 	int i, j;
+	float gap, u;
 
 	I_TouchGetLayout(w, h, &l);
-	c[0] = (ControlCircle){ "dpad", l.dpad_x, l.dpad_y, l.dpad_r, l.dpad_hit_r };
-	c[1] = (ControlCircle){ "jump", l.jump_x, l.jump_y, l.jump_r, l.jump_hit_r };
-	c[2] = (ControlCircle){ "spin", l.spin_x, l.spin_y, l.spin_r, l.spin_hit_r };
-	c[3] = (ControlCircle){ "fire", l.fire_x, l.fire_y, l.fire_r, l.fire_hit_r };
-	c[4] = (ControlCircle){ "strafe left", l.strafe_l_x, l.strafe_l_y, l.strafe_r, l.strafe_hit_r };
-	c[5] = (ControlCircle){ "strafe right", l.strafe_r_x, l.strafe_r_y, l.strafe_r, l.strafe_hit_r };
-	c[6] = (ControlCircle){ "start", l.start_x, l.start_y, l.start_r, l.start_hit_r };
+	u = l.u;
+	c[0] = (ControlCircle){ "move stick", l.move_x, l.move_y, l.move_r, l.move_hit_r };
+	c[1] = (ControlCircle){ "camera stick", l.cam_x, l.cam_y, l.cam_r, l.cam_hit_r };
+	c[2] = (ControlCircle){ "jump", l.jump_x, l.jump_y, l.jump_r, l.jump_hit_r };
+	c[3] = (ControlCircle){ "spin", l.spin_x, l.spin_y, l.spin_r, l.spin_hit_r };
+	c[4] = (ControlCircle){ "fire", l.fire_x, l.fire_y, l.fire_r, l.fire_hit_r };
+	c[5] = (ControlCircle){ "strafe left", l.strafe_l_x, l.strafe_l_y, l.strafe_r, l.strafe_hit_r };
+	c[6] = (ControlCircle){ "strafe right", l.strafe_r_x, l.strafe_r_y, l.strafe_r, l.strafe_hit_r };
+	c[7] = (ControlCircle){ "start", l.start_x, l.start_y, l.start_r, l.start_hit_r };
 
-	for (i = 0; i < 7; i++)
+	for (i = 0; i < 8; i++)
 	{
 		int inside = c[i].x - c[i].r >= 0.0f && c[i].x + c[i].r <= (float)w
 			&& c[i].y - c[i].r >= 0.0f && c[i].y + c[i].r <= (float)h
@@ -138,9 +174,9 @@ static void CheckLayout(int w, int h)
 		Check(inside, label);
 	}
 
-	for (i = 0; i < 7; i++)
+	for (i = 0; i < 8; i++)
 	{
-		for (j = i + 1; j < 7; j++)
+		for (j = i + 1; j < 8; j++)
 		{
 			float dx = c[i].x - c[j].x;
 			float dy = c[i].y - c[j].y;
@@ -150,175 +186,481 @@ static void CheckLayout(int w, int h)
 			Check(dx * dx + dy * dy >= sum * sum, label);
 		}
 	}
+
+	snprintf(label, sizeof(label), "%dx%d camera stick is on the right side", w, h);
+	Check(l.cam_x > (float)w * 0.5f, label);
+
+	snprintf(label, sizeof(label), "%dx%d camera stick is below the pause button", w, h);
+	Check(l.cam_x == l.start_x && l.cam_y > l.start_y, label);
+
+	gap = l.cam_y - l.cam_hit_r - (l.start_y + l.start_hit_r);
+	snprintf(label, sizeof(label), "%dx%d camera stick is close to the pause button, with a small gap between hit areas", w, h);
+	Check(gap > 0.0f && gap <= 15.0f * u, label);
 }
 
 static void TestInput(int w, int h, int full)
 {
 	i_touch_layout_t l;
+	int i;
 
 	I_TouchGetLayout(w, h, &l);
 	CheckLayout(w, h);
 
 	I_TouchInit();
+	I_TouchSetGameplay(1, 1);
 	I_TouchReset();
 	ResetEvents();
 
-	/* D-pad: up, then slide to right, then to down-right, then release. */
-	Down(1, l.dpad_x, l.dpad_y - 50.0f, w, h);
-	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_UPARROW), "dpad up -> keydown UP");
+	/* ---- Gameplay: left stick moves. Up/down are arrow keys; left/right
+	 * strafe with Q/E, so the camera does not turn with the stick. ---- */
+	StickDown(1, l.move_x, l.move_y, l.move_r, 0.0f, -0.7f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_UPARROW), "move stick up -> keydown UP");
 	ResetEvents();
-	Motion(1, l.dpad_x + 50.0f, l.dpad_y, w, h);
-	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_UPARROW) && HasEvent(ev_keydown, KEY_RIGHTARROW),
-		"dpad slide up->right -> keyup UP + keydown RIGHT");
+	StickMotion(1, l.move_x, l.move_y, l.move_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_UPARROW) && HasEvent(ev_keydown, 'e'),
+		"move stick slide up->right -> keyup UP + keydown E (strafe, not turn)");
+	Check(!HasAnyKeyEnd(), "move stick right does not turn the camera with arrow keys");
 	ResetEvents();
-	Motion(1, l.dpad_x + 40.0f, l.dpad_y + 40.0f, w, h);
+	StickMotion(1, l.move_x, l.move_y, l.move_r, 0.5f, 0.5f, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_DOWNARROW),
-		"dpad slide right->down-right -> keydown DOWN only (RIGHT stays held)");
-	Check(!HasEvent(ev_keyup, KEY_RIGHTARROW), "dpad diagonal keeps RIGHT held");
+		"move stick slide right->down-right -> keydown DOWN only (E stays held)");
+	Check(!HasEvent(ev_keyup, 'e'), "move stick diagonal keeps strafe held");
 	ResetEvents();
-	Up(1, l.dpad_x + 40.0f, l.dpad_y + 40.0f, w, h);
-	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_RIGHTARROW) && HasEvent(ev_keyup, KEY_DOWNARROW),
-		"dpad release -> keyup RIGHT + DOWN");
-	Check(!HasEvent(ev_keyup, KEY_UPARROW), "dpad release does not re-release UP");
-
-	/* D-pad dead zone */
+	StickUp(1, l.move_x, l.move_y, l.move_r, 0.5f, 0.5f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_DOWNARROW) && HasEvent(ev_keyup, 'e'),
+		"move stick release -> keyup DOWN + E");
+	Check(!HasEvent(ev_keyup, KEY_UPARROW), "move stick release does not re-release UP");
+	Check(!HasAnyKeyEnd(), "move stick release emits no center view");
 	ResetEvents();
-	Down(1, l.dpad_x + 2.0f, l.dpad_y + 2.0f, w, h);
-	Check(g_nevents == 0, "dpad center dead zone emits nothing");
-	Up(1, l.dpad_x, l.dpad_y, w, h);
-	Check(g_nevents == 0, "dpad dead zone release emits nothing");
 
+	/* Move stick dead zone */
+	StickDown(1, l.move_x, l.move_y, l.move_r, 0.0f, 0.0f, w, h);
+	Check(g_nevents == 0, "move stick center dead zone emits nothing");
+	StickUp(1, l.move_x, l.move_y, l.move_r, 0.0f, 0.0f, w, h);
+	Check(g_nevents == 0, "move stick dead zone release emits nothing");
+
+	/* ---- Gameplay: camera stick turns and tilts the camera. ---- */
+	/* Horizontal: arrow key, and no center pulse on release. */
+	StickDown(2, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_RIGHTARROW), "camera stick right -> keydown RIGHT");
+	ResetEvents();
+	StickUp(2, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_RIGHTARROW), "camera stick right release -> keyup RIGHT");
+	Check(!HasAnyKeyEnd(), "camera stick horizontal release emits no center view");
+	ResetEvents();
+
+	StickDown(2, l.cam_x, l.cam_y, l.cam_r, -0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_LEFTARROW), "camera stick left -> keydown LEFT");
+	ResetEvents();
+	StickUp(2, l.cam_x, l.cam_y, l.cam_r, -0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_LEFTARROW), "camera stick left release -> keyup LEFT");
+	ResetEvents();
+
+	/* Vertical: Page Up/Down while held; sliding to horizontal levels the
+	 * camera with a short End pulse while the turn stays held. */
+	StickDown(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_PGUP), "camera stick up -> keydown PGUP");
+	ResetEvents();
+	StickMotion(2, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 3 && HasEvent(ev_keyup, KEY_PGUP) && HasEvent(ev_keydown, KEY_RIGHTARROW)
+		&& HasEvent(ev_keydown, KEY_END),
+		"camera stick slide up->right -> keyup PGUP, keydown RIGHT, start center view pulse");
+	ResetEvents();
+	I_TouchUpdate();
+	I_TouchUpdate();
+	Check(g_nevents == 0, "center view pulse stays held for the first frames");
+	I_TouchUpdate();
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_END), "center view pulse ends after three frames");
+	ResetEvents();
+	I_TouchUpdate();
+	Check(g_nevents == 0, "ended center view pulse emits nothing more");
+	ResetEvents();
+	StickUp(2, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_RIGHTARROW), "camera stick release after slide -> keyup RIGHT");
+	ResetEvents();
+
+	/* Vertical release: tilt ends and the camera levels out. */
+	StickDown(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.7f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_PGDN), "camera stick down -> keydown PGDN");
+	ResetEvents();
+	StickUp(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.7f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_PGDN) && HasEvent(ev_keydown, KEY_END),
+		"camera stick down release -> keyup PGDN + start center view pulse");
+	ResetEvents();
+	I_TouchUpdate();
+	I_TouchUpdate();
+	Check(g_nevents == 0, "center view pulse after tilt release is still held after two frames");
+	I_TouchUpdate();
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_END), "center view pulse after tilt release ends on the third frame");
+	ResetEvents();
+
+	/* Pushing the stick up again during a center pulse cancels the pulse. */
+	StickDown(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+	ResetEvents();
+	StickUp(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+	Check(HasEvent(ev_keydown, KEY_END), "camera stick up release starts center view pulse");
+	ResetEvents();
+	StickDown(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_END) && HasEvent(ev_keydown, KEY_PGUP),
+		"camera stick up again cancels pulse and tilts up");
+	ResetEvents();
+	StickUp(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+	ResetEvents();
+	I_TouchUpdate();
+	I_TouchUpdate();
+	I_TouchUpdate();
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_END), "pulse cleans up after the canceled press");
+	ResetEvents();
+
+	/* Sliding up to down keeps the tilt held (no center pulse). */
+	StickDown(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+	ResetEvents();
+	StickMotion(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.7f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_PGUP) && HasEvent(ev_keydown, KEY_PGDN),
+		"camera stick slide up->down -> keyup PGUP + keydown PGDN");
+	Check(!HasAnyKeyEnd(), "camera stick slide between up and down emits no center view");
+	ResetEvents();
+	StickUp(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.7f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_PGDN) && HasEvent(ev_keydown, KEY_END),
+		"camera stick release after slide -> keyup PGDN + center view pulse");
+	ResetEvents();
+	I_TouchUpdate();
+	I_TouchUpdate();
+	I_TouchUpdate();
+	ResetEvents();
+
+	/* Camera stick dead zone */
+	StickDown(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.0f, w, h);
+	Check(g_nevents == 0, "camera stick center dead zone emits nothing");
+	StickUp(2, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.0f, w, h);
+	Check(g_nevents == 0, "camera stick dead zone release emits nothing");
+
+	/* ---- Action buttons in gameplay ---- */
 	/* Jump */
-	ResetEvents();
-	Down(2, l.jump_x, l.jump_y, w, h);
+	Down(3, l.jump_x, l.jump_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_JOY1 + 0), "jump button -> keydown JOY1+0");
 	Check(g_events[0].repeated == false, "jump keydown is not repeated");
 	ResetEvents();
-	Up(2, l.jump_x, l.jump_y, w, h);
+	Up(3, l.jump_x, l.jump_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_JOY1 + 0), "jump release -> keyup JOY1+0");
+	ResetEvents();
 
 	/* Spin */
-	ResetEvents();
 	Down(3, l.spin_x, l.spin_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_JOY1 + 2), "spin button -> keydown JOY1+2");
 	ResetEvents();
 	Up(3, l.spin_x, l.spin_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_JOY1 + 2), "spin release -> keyup JOY1+2");
+	ResetEvents();
 
 	/* Fire */
-	ResetEvents();
 	Down(9, l.fire_x, l.fire_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_RCTRL), "fire button -> keydown RCTRL");
 	ResetEvents();
 	Up(9, l.fire_x, l.fire_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_RCTRL), "fire release -> keyup RCTRL");
+	ResetEvents();
 
 	/* Strafe left */
-	ResetEvents();
 	Down(10, l.strafe_l_x, l.strafe_l_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keydown, 'q'), "strafe left button -> keydown Q");
 	ResetEvents();
 	Up(10, l.strafe_l_x, l.strafe_l_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keyup, 'q'), "strafe left release -> keyup Q");
+	ResetEvents();
 
 	/* Strafe right */
-	ResetEvents();
 	Down(11, l.strafe_r_x, l.strafe_r_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keydown, 'e'), "strafe right button -> keydown E");
 	ResetEvents();
 	Up(11, l.strafe_r_x, l.strafe_r_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keyup, 'e'), "strafe right release -> keyup E");
+	ResetEvents();
 
 	/* Start */
-	ResetEvents();
 	Down(4, l.start_x, l.start_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_ESCAPE), "start button -> keydown ESCAPE");
 	ResetEvents();
 	Up(4, l.start_x, l.start_y, w, h);
 	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_ESCAPE), "start release -> keyup ESCAPE");
+	ResetEvents();
 
 	/* Outside any control */
-	ResetEvents();
-	Down(5, (float)w * 0.45f, (float)h * 0.4f, w, h);
-	Up(5, (float)w * 0.45f, (float)h * 0.4f, w, h);
+	Down(5, (float)w * 0.45f, (float)h * 0.35f, w, h);
+	Up(5, (float)w * 0.45f, (float)h * 0.35f, w, h);
 	Check(g_nevents == 0, "touch outside controls emits nothing");
+	ResetEvents();
+
+	/* ---- Left stick and strafe button share Q/E: the key stays held until
+	 * both sources let go. ---- */
+	Down(20, l.strafe_l_x, l.strafe_l_y, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, 'q'), "shared Q: strafe left button holds Q");
+	ResetEvents();
+	StickDown(21, l.move_x, l.move_y, l.move_r, -0.7f, 0.0f, w, h);
+	Check(g_nevents == 0, "shared Q: left stick adds Q without a second keydown");
+	ResetEvents();
+	Up(20, l.strafe_l_x, l.strafe_l_y, w, h);
+	Check(g_nevents == 0, "shared Q: releasing strafe button keeps Q held by the stick");
+	ResetEvents();
+	StickUp(21, l.move_x, l.move_y, l.move_r, -0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, 'q'), "shared Q: releasing the stick releases Q");
+	ResetEvents();
+
+	StickDown(22, l.move_x, l.move_y, l.move_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, 'e'), "shared E: right stick holds E");
+	ResetEvents();
+	Down(23, l.strafe_r_x, l.strafe_r_y, w, h);
+	Check(g_nevents == 0, "shared E: strafe right button adds E without a second keydown");
+	ResetEvents();
+	StickUp(22, l.move_x, l.move_y, l.move_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 0, "shared E: releasing the stick keeps E held by the button");
+	ResetEvents();
+	Up(23, l.strafe_r_x, l.strafe_r_y, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, 'e'), "shared E: releasing the button releases E");
+	ResetEvents();
+
+	/* ---- Digital gameplay (2D levels or a play style without analog): the
+	 * left stick turns like the arrow keys instead of strafing, and the
+	 * strafe buttons still send Q/E. ---- */
+	I_TouchSetGameplay(1, 0);
+	Check(g_nevents == 0, "twin-stick->digital gameplay switch with no sticks held emits nothing");
+	StickDown(24, l.move_x, l.move_y, l.move_r, -0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_LEFTARROW),
+		"digital gameplay move stick left -> keydown LEFT (turn, not strafe)");
+	ResetEvents();
+	StickMotion(24, l.move_x, l.move_y, l.move_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_LEFTARROW) && HasEvent(ev_keydown, KEY_RIGHTARROW),
+		"digital gameplay move stick slide left->right -> keyup LEFT + keydown RIGHT");
+	ResetEvents();
+	Down(25, l.strafe_l_x, l.strafe_l_y, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, 'q'), "digital gameplay strafe left button still sends Q");
+	ResetEvents();
+	StickDown(26, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 0, "digital gameplay camera stick right shares held RIGHT with move stick");
+	ResetEvents();
+	StickUp(26, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 0, "digital gameplay camera stick release keeps RIGHT held by move stick");
+	ResetEvents();
+	StickUp(24, l.move_x, l.move_y, l.move_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_RIGHTARROW), "digital gameplay move stick release releases RIGHT");
+	ResetEvents();
+	Up(25, l.strafe_l_x, l.strafe_l_y, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, 'q'), "digital gameplay strafe left release -> keyup Q");
+	ResetEvents();
+
+	/* Switching between digital and twin-stick gameplay drops held sticks. */
+	StickDown(27, l.move_x, l.move_y, l.move_r, -0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_LEFTARROW), "digital gameplay move stick left holds LEFT");
+	ResetEvents();
+	I_TouchSetGameplay(1, 1);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_LEFTARROW),
+		"digital->twin-stick switch drops held move stick (keyup LEFT, no Q keydown)");
+	Check(!HasEvent(ev_keydown, 'q'), "digital->twin-stick switch starts no strafe");
+	ResetEvents();
+	StickUp(27, l.move_x, l.move_y, l.move_r, -0.7f, 0.0f, w, h);
+	Check(g_nevents == 0, "dropped digital move stick release emits nothing");
+	ResetEvents();
+
+	/* ---- Menus: both sticks send arrow keys and never center the view. ---- */
+	I_TouchSetGameplay(0, 0);
+	Check(g_nevents == 0, "switching to menu mode with no sticks held emits nothing");
+
+	StickDown(30, l.move_x, l.move_y, l.move_r, 0.0f, -0.7f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_UPARROW), "menu move stick up -> keydown UP");
+	ResetEvents();
+	StickMotion(30, l.move_x, l.move_y, l.move_r, 0.7f, 0.0f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_UPARROW) && HasEvent(ev_keydown, KEY_RIGHTARROW),
+		"menu move stick slide up->right -> keyup UP + keydown RIGHT");
+	ResetEvents();
+	StickMotion(30, l.move_x, l.move_y, l.move_r, 0.5f, 0.5f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_DOWNARROW), "menu move stick slide right->down-right -> keydown DOWN");
+	ResetEvents();
+	StickUp(30, l.move_x, l.move_y, l.move_r, 0.5f, 0.5f, w, h);
+	Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_RIGHTARROW) && HasEvent(ev_keyup, KEY_DOWNARROW),
+		"menu move stick release -> keyup RIGHT + DOWN");
+	Check(!HasAnyKeyEnd(), "menu move stick emits no center view");
+	ResetEvents();
+
+	{
+		static const struct { float fx, fy; int key; const char *dir; } cam_dirs[4] = {
+			{ 0.0f, -0.7f, KEY_UPARROW, "up" },
+			{ 0.0f, 0.7f, KEY_DOWNARROW, "down" },
+			{ -0.7f, 0.0f, KEY_LEFTARROW, "left" },
+			{ 0.7f, 0.0f, KEY_RIGHTARROW, "right" }
+		};
+		char label[128];
+
+		for (i = 0; i < 4; i++)
+		{
+			ResetEvents();
+			StickDown(31, l.cam_x, l.cam_y, l.cam_r, cam_dirs[i].fx, cam_dirs[i].fy, w, h);
+			snprintf(label, sizeof(label), "menu camera stick %s -> keydown arrow", cam_dirs[i].dir);
+			Check(g_nevents == 1 && HasEvent(ev_keydown, cam_dirs[i].key), label);
+			ResetEvents();
+			StickUp(31, l.cam_x, l.cam_y, l.cam_r, cam_dirs[i].fx, cam_dirs[i].fy, w, h);
+			snprintf(label, sizeof(label), "menu camera stick %s release -> keyup arrow, no center view", cam_dirs[i].dir);
+			Check(g_nevents == 1 && HasEvent(ev_keyup, cam_dirs[i].key) && !HasAnyKeyEnd(), label);
+		}
+		ResetEvents();
+	}
+
+	/* Strafe buttons do nothing in menus; jump and start still work. */
+	Down(32, l.strafe_l_x, l.strafe_l_y, w, h);
+	Up(32, l.strafe_l_x, l.strafe_l_y, w, h);
+	Check(g_nevents == 0, "menu strafe left button emits nothing");
+	Down(33, l.strafe_r_x, l.strafe_r_y, w, h);
+	Up(33, l.strafe_r_x, l.strafe_r_y, w, h);
+	Check(g_nevents == 0, "menu strafe right button emits nothing");
+	Down(34, l.jump_x, l.jump_y, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_JOY1 + 0), "menu jump button confirms (JOY1+0)");
+	ResetEvents();
+	Up(34, l.jump_x, l.jump_y, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_JOY1 + 0), "menu jump button release");
+	ResetEvents();
+
+	/* ---- Mode changes drop held sticks so they cannot carry over. ---- */
+	StickDown(40, l.move_x, l.move_y, l.move_r, -0.7f, 0.0f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_LEFTARROW), "menu move stick left -> keydown LEFT");
+	ResetEvents();
+	I_TouchSetGameplay(1, 1);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_LEFTARROW),
+		"menu->gameplay switch drops held move stick (keyup LEFT, no strafe keydown)");
+	ResetEvents();
+	StickMotion(40, l.move_x, l.move_y, l.move_r, 0.0f, -0.7f, w, h);
+	Check(g_nevents == 0, "dropped move stick ignores motion after mode switch");
+	StickUp(40, l.move_x, l.move_y, l.move_r, 0.0f, -0.7f, w, h);
+	Check(g_nevents == 0, "dropped move stick release emits nothing");
+	ResetEvents();
+
+	StickDown(41, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+	Check(g_nevents == 1 && HasEvent(ev_keydown, KEY_PGUP), "gameplay camera stick up -> keydown PGUP");
+	ResetEvents();
+	I_TouchSetGameplay(0, 0);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_PGUP),
+		"gameplay->menu switch drops held camera stick (keyup PGUP, no center pulse)");
+	Check(!HasAnyKeyEnd(), "gameplay->menu switch starts no center pulse");
+	ResetEvents();
+	StickUp(41, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+	Check(g_nevents == 0, "dropped camera stick release emits nothing");
+	ResetEvents();
+
+	/* A center pulse that is active when the menu opens ends cleanly. */
+	I_TouchSetGameplay(1, 1);
+	StickDown(42, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.7f, w, h);
+	ResetEvents();
+	StickUp(42, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.7f, w, h);
+	Check(HasEvent(ev_keydown, KEY_END), "camera stick down release starts center pulse");
+	ResetEvents();
+	I_TouchSetGameplay(0, 0);
+	Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_END), "mode switch ends active center pulse");
+	ResetEvents();
+	I_TouchUpdate();
+	Check(g_nevents == 0, "ended pulse after mode switch emits nothing");
+	ResetEvents();
+
+	/* Back to gameplay for multi-touch checks. */
+	I_TouchSetGameplay(1, 1);
+	Check(g_nevents == 0, "menu->gameplay switch with nothing held emits nothing");
 
 	/* Multi-touch only when full suite is requested */
 	if (full)
 	{
 		/* Two fingers on the same button: only the first owns it. */
+		Down(50, l.jump_x, l.jump_y, w, h);
 		ResetEvents();
-		Down(2, l.jump_x, l.jump_y, w, h);
-		ResetEvents();
-		Down(3, l.jump_x + 4.0f, l.jump_y, w, h);
+		Down(51, l.jump_x + 4.0f, l.jump_y, w, h);
 		Check(g_nevents == 0, "second finger on held jump button is ignored");
-		Up(2, l.jump_x, l.jump_y, w, h);
+		Up(50, l.jump_x, l.jump_y, w, h);
 		Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_JOY1 + 0), "release owner finger releases jump");
 		ResetEvents();
-		Up(3, l.jump_x + 4.0f, l.jump_y, w, h);
+		Up(51, l.jump_x + 4.0f, l.jump_y, w, h);
 		Check(g_nevents == 0, "release ignored finger emits nothing");
+		ResetEvents();
 
-		/* D-pad + jump held at the same time. */
+		/* Move, look, jump and fire at the same time. */
+		StickDown(52, l.move_x, l.move_y, l.move_r, 0.0f, -0.7f, w, h);
+		StickDown(53, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+		Down(54, l.jump_x, l.jump_y, w, h);
+		Down(55, l.fire_x, l.fire_y, w, h);
+		Check(g_nevents == 4 && HasEvent(ev_keydown, KEY_UPARROW) && HasEvent(ev_keydown, KEY_RIGHTARROW)
+			&& HasEvent(ev_keydown, KEY_JOY1 + 0) && HasEvent(ev_keydown, KEY_RCTRL),
+			"move + camera + jump + fire multi-touch");
 		ResetEvents();
-		Down(4, l.dpad_x, l.dpad_y - 50.0f, w, h);
-		Down(5, l.jump_x, l.jump_y, w, h);
-		Check(HasEvent(ev_keydown, KEY_UPARROW) && HasEvent(ev_keydown, KEY_JOY1 + 0), "dpad + jump multi-touch");
+		Up(55, l.fire_x, l.fire_y, w, h);
+		Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_RCTRL), "releasing fire keeps move, camera and jump held");
 		ResetEvents();
-		Motion(4, l.dpad_x + 50.0f, l.dpad_y, w, h);
-		Check(HasEvent(ev_keyup, KEY_UPARROW) && HasEvent(ev_keydown, KEY_RIGHTARROW), "dpad slides while jump held");
-		Check(!HasEvent(ev_keyup, KEY_JOY1 + 0), "dpad slide does not release jump");
+		StickUp(53, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+		Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_RIGHTARROW), "releasing camera stick keeps move and jump held");
 		ResetEvents();
-		Up(5, l.jump_x, l.jump_y, w, h);
-		Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_JOY1 + 0), "releasing jump keeps dpad held");
+		StickUp(52, l.move_x, l.move_y, l.move_r, 0.0f, -0.7f, w, h);
+		Up(54, l.jump_x, l.jump_y, w, h);
+		Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_UPARROW) && HasEvent(ev_keyup, KEY_JOY1 + 0),
+			"releasing move and jump after camera and fire");
 		ResetEvents();
-		Up(4, l.dpad_x + 50.0f, l.dpad_y, w, h);
-		Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_RIGHTARROW), "releasing dpad after jump");
 
 		/* Move forward, strafe left, and fire at the same time. */
-		ResetEvents();
-		Down(12, l.dpad_x, l.dpad_y - 50.0f, w, h);
-		Down(13, l.strafe_l_x, l.strafe_l_y, w, h);
-		Down(14, l.fire_x, l.fire_y, w, h);
+		StickDown(56, l.move_x, l.move_y, l.move_r, 0.0f, -0.7f, w, h);
+		Down(57, l.strafe_l_x, l.strafe_l_y, w, h);
+		Down(58, l.fire_x, l.fire_y, w, h);
 		Check(g_nevents == 3 && HasEvent(ev_keydown, KEY_UPARROW) && HasEvent(ev_keydown, 'q') && HasEvent(ev_keydown, KEY_RCTRL),
-			"dpad + strafe left + fire multi-touch");
+			"move + strafe left + fire multi-touch");
 		ResetEvents();
-		Up(14, l.fire_x, l.fire_y, w, h);
+		Up(58, l.fire_x, l.fire_y, w, h);
 		Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_RCTRL), "releasing fire keeps move and strafe held");
 		ResetEvents();
-		Up(13, l.strafe_l_x, l.strafe_l_y, w, h);
-		Up(12, l.dpad_x, l.dpad_y - 50.0f, w, h);
+		Up(57, l.strafe_l_x, l.strafe_l_y, w, h);
+		StickUp(56, l.move_x, l.move_y, l.move_r, 0.0f, -0.7f, w, h);
 		Check(g_nevents == 2 && HasEvent(ev_keyup, 'q') && HasEvent(ev_keyup, KEY_UPARROW),
-			"releasing strafe left and dpad");
+			"releasing strafe left and move stick");
+		ResetEvents();
 
 		/* Focus loss reset releases every held key exactly once. */
-		ResetEvents();
-		Down(6, l.dpad_x - 50.0f, l.dpad_y, w, h);
-		Down(7, l.spin_x, l.spin_y, w, h);
-		Down(8, l.start_x, l.start_y, w, h);
-		Down(15, l.fire_x, l.fire_y, w, h);
-		Down(16, l.strafe_r_x, l.strafe_r_y, w, h);
-		Check(HasEvent(ev_keydown, KEY_LEFTARROW) && HasEvent(ev_keydown, KEY_JOY1 + 2) && HasEvent(ev_keydown, KEY_RCTRL)
-			&& HasEvent(ev_keydown, 'e') && HasEvent(ev_keydown, KEY_ESCAPE),
-			"five simultaneous touches");
+		StickDown(60, l.move_x, l.move_y, l.move_r, -0.7f, 0.0f, w, h);
+		StickDown(61, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+		Down(62, l.spin_x, l.spin_y, w, h);
+		Down(63, l.start_x, l.start_y, w, h);
+		Down(64, l.fire_x, l.fire_y, w, h);
+		Down(65, l.strafe_r_x, l.strafe_r_y, w, h);
+		Check(g_nevents == 6 && HasEvent(ev_keydown, 'q') && HasEvent(ev_keydown, KEY_PGUP)
+			&& HasEvent(ev_keydown, KEY_JOY1 + 2) && HasEvent(ev_keydown, KEY_ESCAPE)
+			&& HasEvent(ev_keydown, KEY_RCTRL) && HasEvent(ev_keydown, 'e'),
+			"six simultaneous touches (both sticks and four buttons)");
 		ResetEvents();
 		I_TouchReset();
-		Check(g_nevents == 5 && HasEvent(ev_keyup, KEY_LEFTARROW) && HasEvent(ev_keyup, KEY_JOY1 + 2) && HasEvent(ev_keyup, KEY_RCTRL)
-			&& HasEvent(ev_keyup, 'e') && HasEvent(ev_keyup, KEY_ESCAPE),
-			"I_TouchReset releases all held keys");
+		Check(g_nevents == 6 && HasEvent(ev_keyup, 'q') && HasEvent(ev_keyup, 'e') && HasEvent(ev_keyup, KEY_PGUP)
+			&& HasEvent(ev_keyup, KEY_JOY1 + 2) && HasEvent(ev_keyup, KEY_ESCAPE) && HasEvent(ev_keyup, KEY_RCTRL)
+			&& !HasAnyKeyEnd(),
+			"I_TouchReset releases all keys held by touch, with no center pulse");
 		ResetEvents();
 		I_TouchReset();
 		Check(g_nevents == 0, "second I_TouchReset emits nothing");
 		ResetEvents();
-		Up(6, l.dpad_x - 50.0f, l.dpad_y, w, h);
-		Up(7, l.spin_x, l.spin_y, w, h);
-		Up(8, l.start_x, l.start_y, w, h);
-		Up(15, l.fire_x, l.fire_y, w, h);
-		Up(16, l.strafe_r_x, l.strafe_r_y, w, h);
+		StickUp(60, l.move_x, l.move_y, l.move_r, -0.7f, 0.0f, w, h);
+		StickUp(61, l.cam_x, l.cam_y, l.cam_r, 0.0f, -0.7f, w, h);
+		Up(62, l.spin_x, l.spin_y, w, h);
+		Up(63, l.start_x, l.start_y, w, h);
+		Up(64, l.fire_x, l.fire_y, w, h);
+		Up(65, l.strafe_r_x, l.strafe_r_y, w, h);
 		Check(g_nevents == 0, "finger-up after reset emits nothing");
+		ResetEvents();
+
+		/* Reset during an active center pulse. */
+		StickDown(66, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.7f, w, h);
+		ResetEvents();
+		StickUp(66, l.cam_x, l.cam_y, l.cam_r, 0.0f, 0.7f, w, h);
+		Check(g_nevents == 2 && HasEvent(ev_keyup, KEY_PGDN) && HasEvent(ev_keydown, KEY_END),
+			"camera tilt release starts pulse before reset");
+		ResetEvents();
+		I_TouchReset();
+		Check(g_nevents == 1 && HasEvent(ev_keyup, KEY_END), "I_TouchReset ends an active center pulse");
+		ResetEvents();
+		I_TouchUpdate();
+		Check(g_nevents == 0, "reset center pulse does not emit later");
+		ResetEvents();
 	}
 }
 
-static void SaveShot(const char *name, int w, int h, int w_pressed, int h_pressed)
+static void SaveShot(const char *name, int w, int h, int active)
 {
 	i_touch_layout_t l;
 	SDL_Surface *surf = NULL;
@@ -344,23 +686,18 @@ static void SaveShot(const char *name, int w, int h, int w_pressed, int h_presse
 		return;
 
 	I_TouchInit();
+	I_TouchSetGameplay(1, 1);
 	I_TouchReset();
-	if (w_pressed)
+	if (active)
 	{
-		/* D-pad up-right, jump, fire, strafe left, start pressed; spin idle. */
-		Down(100, l.dpad_x + 36.0f, l.dpad_y - 36.0f, w, h);
-		Down(101, l.jump_x, l.jump_y, w, h);
-		Down(102, l.start_x, l.start_y, w, h);
-		Down(103, l.fire_x, l.fire_y, w, h);
-		Down(104, l.strafe_l_x, l.strafe_l_y, w, h);
-	}
-	else if (h_pressed)
-	{
-		/* D-pad left, spin, fire, strafe right pressed. */
-		Down(110, l.dpad_x - 46.0f, l.dpad_y, w, h);
-		Down(111, l.spin_x, l.spin_y, w, h);
-		Down(112, l.fire_x, l.fire_y, w, h);
-		Down(113, l.strafe_r_x, l.strafe_r_y, w, h);
+		/* Move up-right, camera right, jump, spin, fire, strafe left
+		 * pressed; start and strafe right idle. */
+		StickDown(100, l.move_x, l.move_y, l.move_r, 0.55f, -0.55f, w, h);
+		StickDown(101, l.cam_x, l.cam_y, l.cam_r, 0.7f, 0.0f, w, h);
+		Down(102, l.jump_x, l.jump_y, w, h);
+		Down(103, l.spin_x, l.spin_y, w, h);
+		Down(104, l.fire_x, l.fire_y, w, h);
+		Down(105, l.strafe_l_x, l.strafe_l_y, w, h);
 	}
 
 	SDL_SetRenderTarget(ren, tex);
@@ -402,14 +739,21 @@ static void PrintLayout(const char *tag, int w, int h)
 	i_touch_layout_t l;
 
 	I_TouchGetLayout(w, h, &l);
-	printf("Layout %s: dpad=(%.1f,%.1f) jump=(%.1f,%.1f) spin=(%.1f,%.1f) fire=(%.1f,%.1f) strafe=(%.1f,%.1f)/(%.1f,%.1f) start=(%.1f,%.1f)\n",
-		tag, l.dpad_x, l.dpad_y, l.jump_x, l.jump_y, l.spin_x, l.spin_y, l.fire_x, l.fire_y,
+	printf("Layout %s: move=(%.1f,%.1f r=%.1f) cam=(%.1f,%.1f r=%.1f) jump=(%.1f,%.1f) spin=(%.1f,%.1f) fire=(%.1f,%.1f) strafe=(%.1f,%.1f)/(%.1f,%.1f) start=(%.1f,%.1f)\n",
+		tag, l.move_x, l.move_y, l.move_r, l.cam_x, l.cam_y, l.cam_r, l.jump_x, l.jump_y,
+		l.spin_x, l.spin_y, l.fire_x, l.fire_y,
 		l.strafe_l_x, l.strafe_l_y, l.strafe_r_x, l.strafe_r_y, l.start_x, l.start_y);
 }
 
 int main(int argc, char **argv)
 {
-	int w = 960, h = 600;
+	static const struct { int w, h; const char *tag; } sizes[] = {
+		{ 960, 600, "960x600 (480x300 scaled 2x, 16:10)" },
+		{ 1298, 600, "1298x600 (iPhone 13 aspect)" },
+		{ 800, 600, "800x600 (4:3 limit)" },
+		{ 1440, 600, "1440x600 (2.4:1 limit)" }
+	};
+	size_t i;
 
 	(void)argc;
 	(void)argv;
@@ -420,16 +764,23 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
-	printf("Logical size %dx%d\n", w, h);
 	TestScreenSizes();
 	TestDefaultBindings();
 
-	TestInput(w, h, 1);
-	PrintLayout("960x600", w, h);
+	for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
+	{
+		printf("Logical size %dx%d\n", sizes[i].w, sizes[i].h);
+		CheckLayout(sizes[i].w, sizes[i].h);
+		PrintLayout(sizes[i].tag, sizes[i].w, sizes[i].h);
+	}
+
+	TestInput(960, 600, 1);
+	PrintLayout("960x600 input suite", 960, 600);
 
 	/* Offscreen renders */
-	SaveShot("build/touch-test/touch_960_idle.bmp", 960, 600, 0, 0);
-	SaveShot("build/touch-test/touch_960_active.bmp", 960, 600, 1, 0);
+	SaveShot("build/touch-test/touch_960_idle.bmp", 960, 600, 0);
+	SaveShot("build/touch-test/touch_960_active.bmp", 960, 600, 1);
+	SaveShot("build/touch-test/touch_1298_active.bmp", 1298, 600, 1);
 
 	SDL_Quit();
 	if (g_failures)

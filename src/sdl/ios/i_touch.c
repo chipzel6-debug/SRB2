@@ -2,10 +2,10 @@
 //-----------------------------------------------------------------------------
 // Copyright (C) 2026 by Sonic Team Junior.
 //
-// This program is free software; you can redistribute it and/or
-// modify it under the terms of the GNU General Public License
-// as published by the Free Software Foundation; either version 2
-// of the License, or (at your option) any later version.
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
 //
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -13,17 +13,24 @@
 // GNU General Public License for more details.
 //-----------------------------------------------------------------------------
 /// \file
-/// \brief On-screen touch gamepad for iOS.
+/// \brief On-screen touch controls for iOS.
 ///
 /// The overlay is drawn with SDL_RenderGeometry() and feeds the normal SRB2
 /// input queue through D_PostEvent(). It does not rely on a physical joystick,
 /// so the default keyboard/gamepad bindings work out of the box:
-///   D-pad  -> arrow keys (move/turn in game, navigate menus)
-///   A      -> JOY1 button 0 (jump in game, confirm in menus)
-///   B      -> JOY1 button 2 (spin in game)
-///   C      -> Right Ctrl (fire/toss rings in game)
-///   L / R  -> Q / E (strafe left/right in game)
-///   Start  -> Escape (pause/menu and back in menus)
+///   Left stick  -> arrow up/down, Q/E strafe in game (camera-relative move)
+///                  arrow keys in menus
+///   Right stick -> arrow left/right turn and PgUp/PgDn look in game
+///                  arrow keys in menus
+///   A           -> JOY1 button 0 (jump in game, confirm in menus)
+///   B           -> JOY1 button 2 (spin in game)
+///   C           -> Right Ctrl (fire/toss rings in game)
+///   L / R       -> Q / E (strafe left/right in game)
+///   Start       -> Escape (pause/menu and back in menus)
+///
+/// In gameplay the iOS default play style is Old Analog: the left stick moves
+/// relative to the camera and the player faces the way they move, while only
+/// the right stick turns the camera.
 
 #include "SDL.h"
 #include "i_touch.h"
@@ -38,7 +45,7 @@
 #define TOUCH_MAX_FINGERS 10
 #define TOUCH_CIRCLE_SEGMENTS 40
 
-// Direction bits for the D-pad
+// Direction bits for the sticks
 #define TOUCH_DIR_UP    0x01
 #define TOUCH_DIR_DOWN  0x02
 #define TOUCH_DIR_LEFT  0x04
@@ -47,7 +54,8 @@
 typedef enum
 {
 	TOUCH_KIND_NONE = 0,
-	TOUCH_KIND_DPAD,
+	TOUCH_KIND_MOVE,
+	TOUCH_KIND_CAM,
 	TOUCH_KIND_JUMP,
 	TOUCH_KIND_SPIN,
 	TOUCH_KIND_FIRE,
@@ -62,6 +70,8 @@ typedef enum
 	TOUCH_KEY_DOWN,
 	TOUCH_KEY_LEFT,
 	TOUCH_KEY_RIGHT,
+	TOUCH_KEY_LOOKUP,
+	TOUCH_KEY_LOOKDOWN,
 	TOUCH_KEY_JUMP,
 	TOUCH_KEY_SPIN,
 	TOUCH_KEY_FIRE,
@@ -76,18 +86,29 @@ typedef struct
 	SDL_FingerID id;
 	touch_kind_t kind;
 	boolean active;
-	Uint8 dir_mask;
 } touch_finger_t;
 
 static touch_finger_t touch_fingers[TOUCH_MAX_FINGERS];
 static boolean touch_key_down[TOUCH_KEY_COUNT];
-static Uint8 touch_dpad_mask = 0;
+static Uint8 touch_move_mask = 0;
+static Uint8 touch_cam_mask = 0;
+static boolean touch_gameplay = false;
+static boolean touch_analog = false;
+
+// Short End-key pulse that levels the camera after the camera stick is let go
+// vertically. Three frames cover at least one game tic at 35 Hz.
+#define TOUCH_CENTER_FRAMES 3
+static boolean touch_center_down = false;
+static int touch_center_frames = 0;
+static void TouchEndCenterPulse(void);
 
 static const INT32 touch_key_codes[TOUCH_KEY_COUNT] = {
 	KEY_UPARROW,
 	KEY_DOWNARROW,
 	KEY_LEFTARROW,
 	KEY_RIGHTARROW,
+	KEY_PGUP,
+	KEY_PGDN,
 	KEY_JOY1 + 0,
 	KEY_JOY1 + 2,
 	KEY_RCTRL,
@@ -117,22 +138,75 @@ static void TouchPostKey(int key, boolean down)
 	D_PostEvent(&ev);
 }
 
-static void TouchSetKey(touch_key_t key, boolean down)
+/* Work out which keys should be held from the fingers and both sticks, then
+ * send only the changes. Several sources can hold the same key (for example
+ * the left stick and the L button both strafe left); the key is released only
+ * when all of them let go. */
+static void TouchSyncKeys(void)
 {
-	if (touch_key_down[key] == down)
-		return;
+	boolean want[TOUCH_KEY_COUNT];
+	int i;
 
-	touch_key_down[key] = down;
-	TouchPostKey(touch_key_codes[key], down);
-}
+	memset(want, 0, sizeof(want));
 
-static void TouchApplyDpad(Uint8 mask)
-{
-	touch_dpad_mask = mask;
-	TouchSetKey(TOUCH_KEY_UP, (mask & TOUCH_DIR_UP) != 0);
-	TouchSetKey(TOUCH_KEY_DOWN, (mask & TOUCH_DIR_DOWN) != 0);
-	TouchSetKey(TOUCH_KEY_LEFT, (mask & TOUCH_DIR_LEFT) != 0);
-	TouchSetKey(TOUCH_KEY_RIGHT, (mask & TOUCH_DIR_RIGHT) != 0);
+	for (i = 0; i < TOUCH_MAX_FINGERS; i++)
+	{
+		if (!touch_fingers[i].active)
+			continue;
+
+		switch (touch_fingers[i].kind)
+		{
+			case TOUCH_KIND_JUMP:
+				want[TOUCH_KEY_JUMP] = true;
+				break;
+			case TOUCH_KIND_SPIN:
+				want[TOUCH_KEY_SPIN] = true;
+				break;
+			case TOUCH_KIND_FIRE:
+				want[TOUCH_KEY_FIRE] = true;
+				break;
+			case TOUCH_KIND_STRAFE_LEFT:
+				if (touch_gameplay)
+					want[TOUCH_KEY_STRAFE_LEFT] = true;
+				break;
+			case TOUCH_KIND_STRAFE_RIGHT:
+				if (touch_gameplay)
+					want[TOUCH_KEY_STRAFE_RIGHT] = true;
+				break;
+			case TOUCH_KIND_START:
+				want[TOUCH_KEY_START] = true;
+				break;
+			default:
+				break;
+		}
+	}
+
+	if (touch_move_mask & TOUCH_DIR_UP)
+		want[TOUCH_KEY_UP] = true;
+	if (touch_move_mask & TOUCH_DIR_DOWN)
+		want[TOUCH_KEY_DOWN] = true;
+	if (touch_move_mask & TOUCH_DIR_LEFT)
+		want[(touch_gameplay && touch_analog) ? TOUCH_KEY_STRAFE_LEFT : TOUCH_KEY_LEFT] = true;
+	if (touch_move_mask & TOUCH_DIR_RIGHT)
+		want[(touch_gameplay && touch_analog) ? TOUCH_KEY_STRAFE_RIGHT : TOUCH_KEY_RIGHT] = true;
+
+	if (touch_cam_mask & TOUCH_DIR_LEFT)
+		want[TOUCH_KEY_LEFT] = true;
+	if (touch_cam_mask & TOUCH_DIR_RIGHT)
+		want[TOUCH_KEY_RIGHT] = true;
+	if (touch_cam_mask & TOUCH_DIR_UP)
+		want[touch_gameplay ? TOUCH_KEY_LOOKUP : TOUCH_KEY_UP] = true;
+	if (touch_cam_mask & TOUCH_DIR_DOWN)
+		want[touch_gameplay ? TOUCH_KEY_LOOKDOWN : TOUCH_KEY_DOWN] = true;
+
+	for (i = 0; i < TOUCH_KEY_COUNT; i++)
+	{
+		if (touch_key_down[i] != want[i])
+		{
+			touch_key_down[i] = want[i];
+			TouchPostKey(touch_key_codes[i], want[i]);
+		}
+	}
 }
 
 static void TouchLayout(int width, int height, i_touch_layout_t *l)
@@ -153,9 +227,10 @@ static void TouchLayout(int width, int height, i_touch_layout_t *l)
 
 	l->u = u;
 
-	l->dpad_r = 78.0f * u;
-	l->dpad_x = margin_x + 80.0f * u;
-	l->dpad_y = h - margin_bottom - 80.0f * u;
+	// Left stick: move the player.
+	l->move_r = 78.0f * u;
+	l->move_x = margin_x + 80.0f * u;
+	l->move_y = h - margin_bottom - 80.0f * u;
 
 	// The right-hand cluster sits high enough that its labels stay above the
 	// bottom safe margin.
@@ -172,23 +247,30 @@ static void TouchLayout(int width, int height, i_touch_layout_t *l)
 	l->fire_x = w - margin_x - 240.0f * u;
 	l->fire_y = h - margin_bottom - 66.0f * u;
 
-	// Strafe buttons sit above the D-pad, like shoulder buttons.
+	// Strafe buttons sit above the left stick, like shoulder buttons.
 	l->strafe_r = 30.0f * u;
-	l->strafe_l_x = l->dpad_x - 50.0f * u;
-	l->strafe_r_x = l->dpad_x + 50.0f * u;
-	l->strafe_l_y = l->strafe_r_y = l->dpad_y - 146.0f * u;
+	l->strafe_l_x = l->move_x - 50.0f * u;
+	l->strafe_r_x = l->move_x + 50.0f * u;
+	l->strafe_l_y = l->strafe_r_y = l->move_y - 146.0f * u;
 
 	l->start_r = 23.0f * u;
 	l->start_x = w - margin_x - 26.0f * u;
 	l->start_y = margin_top + 26.0f * u;
 
+	// Camera stick: right side of the screen, close to and below the pause
+	// button. The hit areas keep a small gap.
+	l->cam_r = 54.0f * u;
+	l->cam_x = l->start_x;
+	l->start_hit_r = l->start_r * 1.45f;
+	l->cam_hit_r = l->cam_r * 1.3f;
+	l->cam_y = l->start_y + l->start_hit_r + 10.0f * u + l->cam_hit_r;
+
 	// Generous touch targets, kept apart so no two controls overlap.
-	l->dpad_hit_r = l->dpad_r * 1.35f;
+	l->move_hit_r = l->move_r * 1.35f;
 	l->jump_hit_r = l->jump_r * 1.22f;
 	l->spin_hit_r = l->spin_r * 1.3f;
 	l->fire_hit_r = l->fire_r * 1.25f;
 	l->strafe_hit_r = l->strafe_r * 1.25f;
-	l->start_hit_r = l->start_r * 1.45f;
 }
 
 void I_TouchGetLayout(int width, int height, i_touch_layout_t *layout)
@@ -197,13 +279,12 @@ void I_TouchGetLayout(int width, int height, i_touch_layout_t *layout)
 		TouchLayout(width, height, layout);
 }
 
-static Uint8 TouchDpadMask(float px, float py, const i_touch_layout_t *l)
+static Uint8 TouchStickMask(float px, float py, float cx, float cy, float deadzone)
 {
-	float dx = px - l->dpad_x;
-	float dy = py - l->dpad_y;
+	float dx = px - cx;
+	float dy = py - cy;
 	float ax = fabsf(dx);
 	float ay = fabsf(dy);
-	float deadzone = 10.0f * l->u;
 	Uint8 mask = 0;
 
 	if (ax < deadzone && ay < deadzone)
@@ -292,44 +373,95 @@ static void TouchPressButton(touch_finger_t *finger, touch_kind_t kind)
 	}
 
 	finger->kind = kind;
+	TouchSyncKeys();
+}
 
-	switch (kind)
+static void TouchStartCenterPulse(void)
+{
+	if (!touch_center_down)
 	{
-		case TOUCH_KIND_JUMP:
-			TouchSetKey(TOUCH_KEY_JUMP, true);
-			break;
-		case TOUCH_KIND_SPIN:
-			TouchSetKey(TOUCH_KEY_SPIN, true);
-			break;
-		case TOUCH_KIND_FIRE:
-			TouchSetKey(TOUCH_KEY_FIRE, true);
-			break;
-		case TOUCH_KIND_STRAFE_LEFT:
-			TouchSetKey(TOUCH_KEY_STRAFE_LEFT, true);
-			break;
-		case TOUCH_KIND_STRAFE_RIGHT:
-			TouchSetKey(TOUCH_KEY_STRAFE_RIGHT, true);
-			break;
-		case TOUCH_KIND_START:
-			TouchSetKey(TOUCH_KEY_START, true);
-			break;
-		default:
-			break;
+		touch_center_down = true;
+		TouchPostKey(KEY_END, true);
 	}
+	touch_center_frames = TOUCH_CENTER_FRAMES;
+}
+
+static void TouchEndCenterPulse(void)
+{
+	if (touch_center_down)
+	{
+		touch_center_down = false;
+		TouchPostKey(KEY_END, false);
+	}
+	touch_center_frames = 0;
+}
+
+/* The camera stick's vertical tilt lasts only while the stick is pushed up or
+ * down. Letting go levels the camera with a short Center View pulse; the
+ * horizontal direction stays where the player turned it. */
+static void TouchCameraMaskChanged(Uint8 old_mask)
+{
+	Uint8 vertical = TOUCH_DIR_UP | TOUCH_DIR_DOWN;
+
+	if (!touch_gameplay)
+	{
+		TouchEndCenterPulse();
+		return;
+	}
+
+	if ((touch_cam_mask & vertical) && !(old_mask & vertical))
+		TouchEndCenterPulse();
+	else if (!(touch_cam_mask & vertical) && (old_mask & vertical))
+		TouchStartCenterPulse();
+}
+
+void I_TouchUpdate(void)
+{
+	if (touch_center_down && --touch_center_frames <= 0)
+		TouchEndCenterPulse();
 }
 
 void I_TouchInit(void)
 {
 	memset(touch_fingers, 0, sizeof(touch_fingers));
 	memset(touch_key_down, 0, sizeof(touch_key_down));
-	touch_dpad_mask = 0;
+	touch_move_mask = 0;
+	touch_cam_mask = 0;
+	touch_gameplay = false;
+	touch_analog = false;
+	touch_center_down = false;
+	touch_center_frames = 0;
 }
 
 void I_TouchShutdown(void)
 {
-	memset(touch_fingers, 0, sizeof(touch_fingers));
-	memset(touch_key_down, 0, sizeof(touch_key_down));
-	touch_dpad_mask = 0;
+	I_TouchInit();
+}
+
+void I_TouchSetGameplay(int gameplay, int analog)
+{
+	boolean active = gameplay ? true : false;
+	boolean analog_active = (active && analog) ? true : false;
+	int i;
+
+	if (touch_gameplay == active && touch_analog == analog_active)
+		return;
+
+	touch_gameplay = active;
+	touch_analog = analog_active;
+
+	// Drop both sticks so a held stick does not turn into a different action
+	// when the game mode changes.
+	for (i = 0; i < TOUCH_MAX_FINGERS; i++)
+	{
+		if (touch_fingers[i].active
+			&& (touch_fingers[i].kind == TOUCH_KIND_MOVE || touch_fingers[i].kind == TOUCH_KIND_CAM))
+			touch_fingers[i].kind = TOUCH_KIND_NONE;
+	}
+	touch_move_mask = 0;
+	touch_cam_mask = 0;
+	TouchEndCenterPulse();
+	TouchSyncKeys();
 }
 
 void I_TouchReset(void)
@@ -340,11 +472,12 @@ void I_TouchReset(void)
 	{
 		touch_fingers[i].active = false;
 		touch_fingers[i].kind = TOUCH_KIND_NONE;
-		touch_fingers[i].dir_mask = 0;
 	}
 
-	for (i = 0; i < TOUCH_KEY_COUNT; i++)
-		TouchSetKey((touch_key_t)i, false);
+	touch_move_mask = 0;
+	touch_cam_mask = 0;
+	TouchEndCenterPulse();
+	TouchSyncKeys();
 }
 
 void I_TouchHandleFingerDown(SDL_FingerID fingerId, float x, float y, int width, int height)
@@ -372,19 +505,32 @@ void I_TouchHandleFingerDown(SDL_FingerID fingerId, float x, float y, int width,
 		TouchPressButton(finger, TOUCH_KIND_SPIN);
 	else if (TouchHit(px, py, l.fire_x, l.fire_y, l.fire_hit_r))
 		TouchPressButton(finger, TOUCH_KIND_FIRE);
-	else if (TouchHit(px, py, l.strafe_l_x, l.strafe_l_y, l.strafe_hit_r))
+	else if (touch_gameplay && TouchHit(px, py, l.strafe_l_x, l.strafe_l_y, l.strafe_hit_r))
 		TouchPressButton(finger, TOUCH_KIND_STRAFE_LEFT);
-	else if (TouchHit(px, py, l.strafe_r_x, l.strafe_r_y, l.strafe_hit_r))
+	else if (touch_gameplay && TouchHit(px, py, l.strafe_r_x, l.strafe_r_y, l.strafe_hit_r))
 		TouchPressButton(finger, TOUCH_KIND_STRAFE_RIGHT);
-	else if (TouchHit(px, py, l.dpad_x, l.dpad_y, l.dpad_hit_r))
+	else if (TouchHit(px, py, l.cam_x, l.cam_y, l.cam_hit_r))
 	{
-		if (TouchKindActive(TOUCH_KIND_DPAD))
+		if (TouchKindActive(TOUCH_KIND_CAM))
 			finger->kind = TOUCH_KIND_NONE;
 		else
 		{
-			finger->kind = TOUCH_KIND_DPAD;
-			finger->dir_mask = TouchDpadMask(px, py, &l);
-			TouchApplyDpad(finger->dir_mask);
+			Uint8 old_mask = touch_cam_mask;
+			finger->kind = TOUCH_KIND_CAM;
+			touch_cam_mask = TouchStickMask(px, py, l.cam_x, l.cam_y, 9.0f * l.u);
+			TouchCameraMaskChanged(old_mask);
+			TouchSyncKeys();
+		}
+	}
+	else if (TouchHit(px, py, l.move_x, l.move_y, l.move_hit_r))
+	{
+		if (TouchKindActive(TOUCH_KIND_MOVE))
+			finger->kind = TOUCH_KIND_NONE;
+		else
+		{
+			finger->kind = TOUCH_KIND_MOVE;
+			touch_move_mask = TouchStickMask(px, py, l.move_x, l.move_y, 12.0f * l.u);
+			TouchSyncKeys();
 		}
 	}
 	else
@@ -395,17 +541,29 @@ void I_TouchHandleFingerMotion(SDL_FingerID fingerId, float x, float y, int widt
 {
 	touch_finger_t *finger;
 	i_touch_layout_t l;
+	float px, py;
 
 	if (width <= 0 || height <= 0)
 		return;
 
 	finger = TouchFindFinger(fingerId);
-	if (finger == NULL || finger->kind != TOUCH_KIND_DPAD)
+	if (finger == NULL || (finger->kind != TOUCH_KIND_MOVE && finger->kind != TOUCH_KIND_CAM))
 		return;
 
 	TouchLayout(width, height, &l);
-	finger->dir_mask = TouchDpadMask(x * (float)width, y * (float)height, &l);
-	TouchApplyDpad(finger->dir_mask);
+	px = x * (float)width;
+	py = y * (float)height;
+
+	if (finger->kind == TOUCH_KIND_MOVE)
+		touch_move_mask = TouchStickMask(px, py, l.move_x, l.move_y, 12.0f * l.u);
+	else
+	{
+		Uint8 old_mask = touch_cam_mask;
+		touch_cam_mask = TouchStickMask(px, py, l.cam_x, l.cam_y, 9.0f * l.u);
+		TouchCameraMaskChanged(old_mask);
+	}
+
+	TouchSyncKeys();
 }
 
 void I_TouchHandleFingerUp(SDL_FingerID fingerId, float x, float y, int width, int height)
@@ -421,36 +579,18 @@ void I_TouchHandleFingerUp(SDL_FingerID fingerId, float x, float y, int width, i
 	if (finger == NULL)
 		return;
 
-	switch (finger->kind)
+	if (finger->kind == TOUCH_KIND_MOVE)
+		touch_move_mask = 0;
+	else if (finger->kind == TOUCH_KIND_CAM)
 	{
-		case TOUCH_KIND_DPAD:
-			TouchApplyDpad(0);
-			break;
-		case TOUCH_KIND_JUMP:
-			TouchSetKey(TOUCH_KEY_JUMP, false);
-			break;
-		case TOUCH_KIND_SPIN:
-			TouchSetKey(TOUCH_KEY_SPIN, false);
-			break;
-		case TOUCH_KIND_FIRE:
-			TouchSetKey(TOUCH_KEY_FIRE, false);
-			break;
-		case TOUCH_KIND_STRAFE_LEFT:
-			TouchSetKey(TOUCH_KEY_STRAFE_LEFT, false);
-			break;
-		case TOUCH_KIND_STRAFE_RIGHT:
-			TouchSetKey(TOUCH_KEY_STRAFE_RIGHT, false);
-			break;
-		case TOUCH_KIND_START:
-			TouchSetKey(TOUCH_KEY_START, false);
-			break;
-		default:
-			break;
+		Uint8 old_mask = touch_cam_mask;
+		touch_cam_mask = 0;
+		TouchCameraMaskChanged(old_mask);
 	}
 
 	finger->active = false;
 	finger->kind = TOUCH_KIND_NONE;
-	finger->dir_mask = 0;
+	TouchSyncKeys();
 }
 
 /* ------------------------------------------------------------------------- */
@@ -627,33 +767,36 @@ static void TouchDrawText(SDL_Renderer *renderer, const char *text, float center
 	TouchDrawGlyphs(renderer, text, left, top, pixel, color);
 }
 
-static void TouchDrawDpad(SDL_Renderer *renderer, const i_touch_layout_t *l)
+/* One joystick: base plate, direction arrows and a thumb knob. The geometry
+ * scales with the stick radius so the camera stick matches the larger move
+ * stick. */
+static void TouchDrawStick(SDL_Renderer *renderer, float cx, float cy, float r, float u, Uint8 mask)
 {
-	float u = l->u;
-	float cx = l->dpad_x;
-	float cy = l->dpad_y;
-	float dx = (touch_dpad_mask & TOUCH_DIR_RIGHT ? 1.0f : 0.0f) - (touch_dpad_mask & TOUCH_DIR_LEFT ? 1.0f : 0.0f);
-	float dy = (touch_dpad_mask & TOUCH_DIR_DOWN ? 1.0f : 0.0f) - (touch_dpad_mask & TOUCH_DIR_UP ? 1.0f : 0.0f);
+	float dx = (mask & TOUCH_DIR_RIGHT ? 1.0f : 0.0f) - (mask & TOUCH_DIR_LEFT ? 1.0f : 0.0f);
+	float dy = (mask & TOUCH_DIR_DOWN ? 1.0f : 0.0f) - (mask & TOUCH_DIR_UP ? 1.0f : 0.0f);
+	float knob_r = r * 0.282f;
+	float ring_w = r * 0.045f;
+	float knob_ring_w = r * 0.038f;
+	float arrow_offset = r * 0.641f;
+	float arrow_len = r * 0.154f;
+	float arrow_half = r * 0.167f;
 	float knob_x, knob_y;
 	SDL_Color arrow_off = TouchColor(205, 228, 255, 155);
 	SDL_Color arrow_on = TouchColor(255, 255, 255, 255);
 	SDL_Color knob_color;
 	SDL_Color knob_ring;
-	float arrow_offset = 50.0f * u;
-	float arrow_len = 12.0f * u;
-	float arrow_half = 13.0f * u;
 
 	// Base plate
-	TouchDrawCircle(renderer, cx + 2.0f * u, cy + 3.0f * u, l->dpad_r, TouchColor(0, 2, 12, 95));
-	TouchDrawCircle(renderer, cx, cy, l->dpad_r, TouchColor(8, 18, 40, 125));
-	TouchDrawRing(renderer, cx, cy, l->dpad_r, l->dpad_r - 3.5f * u, TouchColor(195, 222, 255, 185));
-	TouchDrawCircle(renderer, cx, cy, l->dpad_r * 0.30f, TouchColor(0, 4, 16, 70));
+	TouchDrawCircle(renderer, cx + 2.0f * u, cy + 3.0f * u, r, TouchColor(0, 2, 12, 95));
+	TouchDrawCircle(renderer, cx, cy, r, TouchColor(8, 18, 40, 125));
+	TouchDrawRing(renderer, cx, cy, r, r - ring_w, TouchColor(195, 222, 255, 185));
+	TouchDrawCircle(renderer, cx, cy, r * 0.30f, TouchColor(0, 4, 16, 70));
 
 	// Direction arrows
-	TouchDrawTriangle(renderer, cx, cy - arrow_offset - arrow_len, cx - arrow_half, cy - arrow_offset + arrow_len * 0.8f, cx + arrow_half, cy - arrow_offset + arrow_len * 0.8f, (touch_dpad_mask & TOUCH_DIR_UP) ? arrow_on : arrow_off);
-	TouchDrawTriangle(renderer, cx, cy + arrow_offset + arrow_len, cx - arrow_half, cy + arrow_offset - arrow_len * 0.8f, cx + arrow_half, cy + arrow_offset - arrow_len * 0.8f, (touch_dpad_mask & TOUCH_DIR_DOWN) ? arrow_on : arrow_off);
-	TouchDrawTriangle(renderer, cx - arrow_offset - arrow_len, cy, cx - arrow_offset + arrow_len * 0.8f, cy - arrow_half, cx - arrow_offset + arrow_len * 0.8f, cy + arrow_half, (touch_dpad_mask & TOUCH_DIR_LEFT) ? arrow_on : arrow_off);
-	TouchDrawTriangle(renderer, cx + arrow_offset + arrow_len, cy, cx + arrow_offset - arrow_len * 0.8f, cy - arrow_half, cx + arrow_offset - arrow_len * 0.8f, cy + arrow_half, (touch_dpad_mask & TOUCH_DIR_RIGHT) ? arrow_on : arrow_off);
+	TouchDrawTriangle(renderer, cx, cy - arrow_offset - arrow_len, cx - arrow_half, cy - arrow_offset + arrow_len * 0.8f, cx + arrow_half, cy - arrow_offset + arrow_len * 0.8f, (mask & TOUCH_DIR_UP) ? arrow_on : arrow_off);
+	TouchDrawTriangle(renderer, cx, cy + arrow_offset + arrow_len, cx - arrow_half, cy + arrow_offset - arrow_len * 0.8f, cx + arrow_half, cy + arrow_offset - arrow_len * 0.8f, (mask & TOUCH_DIR_DOWN) ? arrow_on : arrow_off);
+	TouchDrawTriangle(renderer, cx - arrow_offset - arrow_len, cy, cx - arrow_offset + arrow_len * 0.8f, cy - arrow_half, cx - arrow_offset + arrow_len * 0.8f, cy + arrow_half, (mask & TOUCH_DIR_LEFT) ? arrow_on : arrow_off);
+	TouchDrawTriangle(renderer, cx + arrow_offset + arrow_len, cy, cx + arrow_offset - arrow_len * 0.8f, cy - arrow_half, cx + arrow_offset - arrow_len * 0.8f, cy + arrow_half, (mask & TOUCH_DIR_RIGHT) ? arrow_on : arrow_off);
 
 	// Thumb knob
 	if (dx != 0.0f && dy != 0.0f)
@@ -661,9 +804,9 @@ static void TouchDrawDpad(SDL_Renderer *renderer, const i_touch_layout_t *l)
 		dx *= 0.70710678f;
 		dy *= 0.70710678f;
 	}
-	knob_x = cx + dx * 38.0f * u;
-	knob_y = cy + dy * 38.0f * u;
-	if (touch_dpad_mask != 0)
+	knob_x = cx + dx * r * 0.487f;
+	knob_y = cy + dy * r * 0.487f;
+	if (mask != 0)
 	{
 		knob_color = TouchColor(58, 150, 255, 240);
 		knob_ring = TouchColor(255, 255, 255, 245);
@@ -673,9 +816,9 @@ static void TouchDrawDpad(SDL_Renderer *renderer, const i_touch_layout_t *l)
 		knob_color = TouchColor(48, 66, 102, 220);
 		knob_ring = TouchColor(205, 228, 255, 195);
 	}
-	TouchDrawCircle(renderer, knob_x + 1.5f * u, knob_y + 2.5f * u, 23.0f * u, TouchColor(0, 2, 12, 95));
-	TouchDrawCircle(renderer, knob_x, knob_y, 22.0f * u, knob_color);
-	TouchDrawRing(renderer, knob_x, knob_y, 22.0f * u, 19.0f * u, knob_ring);
+	TouchDrawCircle(renderer, knob_x + 1.5f * u, knob_y + 2.5f * u, knob_r, TouchColor(0, 2, 12, 95));
+	TouchDrawCircle(renderer, knob_x, knob_y, knob_r, knob_color);
+	TouchDrawRing(renderer, knob_x, knob_y, knob_r, knob_r - knob_ring_w, knob_ring);
 }
 
 static void TouchDrawButton(SDL_Renderer *renderer, float cx, float cy, float radius, float u, boolean pressed, const char *big_label, const char *small_label)
@@ -760,9 +903,11 @@ void I_TouchRender(SDL_Renderer *renderer, int width, int height)
 	SDL_GetRenderDrawBlendMode(renderer, &old_blend);
 	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
-	TouchDrawDpad(renderer, &l);
+	TouchDrawStick(renderer, l.move_x, l.move_y, l.move_r, l.u, touch_move_mask);
 	TouchDrawButton(renderer, l.strafe_l_x, l.strafe_l_y, l.strafe_r, l.u, strafe_l_pressed, "L", "STRAFE");
 	TouchDrawButton(renderer, l.strafe_r_x, l.strafe_r_y, l.strafe_r, l.u, strafe_r_pressed, "R", "STRAFE");
+	TouchDrawStick(renderer, l.cam_x, l.cam_y, l.cam_r, l.u, touch_cam_mask);
+	TouchDrawText(renderer, "CAM", l.cam_x, l.cam_y + l.cam_r + 7.0f * l.u, 1.75f * l.u, TouchColor(225, 240, 255, 225), 1.0f * l.u);
 	TouchDrawButton(renderer, l.spin_x, l.spin_y, l.spin_r, l.u, spin_pressed, "B", "SPIN");
 	TouchDrawButton(renderer, l.fire_x, l.fire_y, l.fire_r, l.u, fire_pressed, "C", "FIRE");
 	TouchDrawButton(renderer, l.jump_x, l.jump_y, l.jump_r, l.u, jump_pressed, "A", "JUMP");

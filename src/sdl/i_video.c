@@ -1054,6 +1054,16 @@ void I_GetEvent(void)
 		return;
 	}
 
+#ifdef SRB2_IOS
+	// The touch sticks move the player only in active gameplay. In menus
+	// and front screens they send arrow keys instead. The left stick strafes
+	// (camera-relative movement) only in Old Analog/Twin Stick style; in 2D
+	// levels and other styles it turns like the arrow keys.
+	I_TouchSetGameplay(gamestate == GS_LEVEL && !menuactive && !paused && !chat_on && !CON_Ready(),
+		cv_directionchar[0].value == 0 && cv_analog[0].value);
+	I_TouchUpdate();
+#endif
+
 	mousemovex = mousemovey = 0;
 
 	while (SDL_PollEvent(&evt))
