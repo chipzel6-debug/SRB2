@@ -74,7 +74,10 @@ void I_IOSFitWindowToDisplay(SDL_Window *sdlwindow)
 			{
 				if (scene != nil)
 				{
-					displayBounds = scene.effectiveGeometry.coordinateSpace.bounds;
+					if (@available(iOS 26.0, *))
+						displayBounds = scene.effectiveGeometry.coordinateSpace.bounds;
+					else
+						displayBounds = scene.coordinateSpace.bounds;
 					if (!UIInterfaceOrientationIsLandscape(scene.effectiveGeometry.interfaceOrientation))
 					{
 						UIWindowSceneGeometryPreferencesIOS *preferences =

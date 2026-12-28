@@ -1049,6 +1049,10 @@ void I_GetEvent(void)
 			case SDL_APP_TERMINATING:
 				I_TouchReset();
 				break;
+			case SDL_APP_WILLENTERFOREGROUND:
+			case SDL_APP_DIDENTERFOREGROUND:
+				I_IOSFitWindowToDisplay(window);
+				break;
 #endif
 			case SDL_TEXTINPUT:
 				Impl_HandleTextEvent(evt.text);
