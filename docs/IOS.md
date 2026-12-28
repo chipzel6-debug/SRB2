@@ -12,22 +12,31 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
 - The iOS build must run on macOS with Xcode and the iOS SDK. An unsigned IPA
   is produced by `scripts/ios/build_ipa.sh`; a signed IPA can be produced when
   Apple signing credentials are available.
-- **The Xcode iOS build and IPA packaging work in CI.** GitHub Actions run
+- **The Xcode iOS build and IPA packaging work in CI.** The latest GitHub
+  Actions run
+  [52207814814](https://github.com/chipzel6-debug/SRB2/actions/runs/52207814814)
+  (commit `4864e289f`) completed successfully. Its downloaded
+  `SRB2-iOS-unsigned-ipa` artifact (id `18015578223`, 175,981,149 bytes, created
+  2026-12-28T02:32:07Z) holds `SRB2-iOS-unsigned.ipa` with the arm64 app, the
+  game data, the compiled app icon and launch screen, and the iOS screen-size
+  fix. Earlier successful runs
   [52199763411](https://github.com/chipzel6-debug/SRB2/actions/runs/52199763411)
-  (commit `3f7eacb2f`) completed successfully. Its downloaded
-  `SRB2-iOS-unsigned-ipa` artifact (id `18011809963`, 175,980,922 bytes, created
-  2026-12-28T01:27:12Z) holds `SRB2-iOS-unsigned.ipa` with the arm64 app, the
-  game data, the compiled app icon, and the compiled launch screen. Earlier
-  successful runs
+  (commit `3f7eacb2f`),
   [52192562401](https://github.com/chipzel6-debug/SRB2/actions/runs/52192562401)
-  (commit `7661d0413`) and
+  (commit `7661d0413`), and
   [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
   (commit `8b1632dd8`) built `SonicRoboBlast2.app` for arm64 with Xcode 26.6 and
   the iOS 26.5 SDK and packaged the game data. The downloaded IPA from run
-  52192562401 had no app icon or launch screen.
-- The IPA is unsigned and has not been installed or run on an iPhone or iPad.
-  Signing, installation, audio, touch input in game, controllers, and online
-  play on a device are not verified yet; see [Verification](#verification).
+  52192562401 had no app icon or launch screen, and the build from run
+  52199763411 used a 640x200 logical resolution that did not fill the screen.
+- The user reported that the earlier IPA (run 52199763411) worked on an
+  iPhone 13 after re-signing, except that the screen did not fill the display.
+  Commit `4864e289f` changes the logical resolution to 1040x480 on iPhone 13,
+  and the new IPA from run 52207814814 includes that fix. The new IPA is
+  unsigned and has not been installed or run on a device yet. Signing,
+  installation of this build, audio, touch input in game, controllers, and
+  online play on a device are not verified by the project; see
+  [Verification](#verification).
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
   unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
   push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
@@ -166,7 +175,11 @@ size or opacity settings.
 - `src/sdl/ios/` contains the iOS platform layer:
   - `i_ios.c` returns the writable app container directory (Application
     Support, via `SDL_GetPrefPath`) and the read-only `.app` resource directory
-    (via `SDL_GetBasePath`).
+    (via `SDL_GetBasePath`). It also computes the game's logical screen size:
+    the height is 480 pixels, and the width follows the display aspect ratio
+    (clamped to 4:3 through 2.4:1), rounded to a multiple of 4 and clamped to
+    640 through 1280. For an iPhone 13 (844x390 points or 1170x2532 pixels in
+    landscape) this gives 1040x480.
   - `i_touch.c` draws the translucent gamepad (D-pad, A/JUMP, B/SPIN,
     C/FIRE, L/R STRAFE, and Start) with `SDL_RenderGeometry` and posts normal
     SRB2 key events (`D_PostEvent`).
@@ -186,10 +199,13 @@ size or opacity settings.
   `.app` bundle instead of searching the host filesystem.
 - `src/sdl/i_main.c` exports `SDL_main` for the UIKit entry point provided by
   SDL2main.
-- `src/sdl/i_video.c` uses a fullscreen high-DPI window, computes a 480p logical
-  resolution that matches the display aspect ratio (for example 1040x480 on a
-  19.5:9 iPhone and 640x480 on a 4:3 iPad), feeds SDL finger events to the touch
-  overlay, and draws the overlay after each frame.
+- `src/sdl/i_video.c` uses a fullscreen high-DPI window and the logical screen
+  size from `I_IOSGetLogicalScreenSize()` (1040x480 on an iPhone 13, 640x480 on
+  a 4:3 iPad). Before commit `4864e289f`, the iOS code used `BASEVIDHEIGHT`
+  (200) as the screen height, so it rendered a 640x200, 3.2:1 game strip with
+  black bars above and below and did not fill the display. The renderer is now
+  sized to fill the screen, feeds SDL finger events to the touch overlay in the
+  same logical coordinates, and draws the overlay after each frame.
 - `src/g_input.c` adjusts the default iOS control bindings for the touch
   overlay: arrow keys for movement and turning, and Q/E for strafing. Fire
   stays on Right Ctrl.
@@ -234,9 +250,11 @@ device-management tooling.
   the Files app yet.
 - **Touch controls are fixed.** There is no settings menu for overlay size,
   opacity, or button layout.
-- **Not yet verified on a real iPhone or iPad.** Signing, installation, audio,
-  touch input in game, MFi controller input, and performance on device still
-  need to be checked on hardware.
+- **New builds are not yet verified on a real iPhone or iPad.** The user
+  reported that the earlier IPA worked on an iPhone 13 after re-signing, except
+  that it did not fill the screen. The screen-size fix in run 52207814814,
+  signing, installation of the new build, audio, touch input in game, MFi
+  controller input, and performance still need to be checked on hardware.
 
 ## Verification
 
@@ -257,16 +275,19 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   activate the Apple-only code paths. No warnings or errors were reported.
 - The tracked test `tests/ios/test_touch.c` was compiled on Linux with host
   SDL2 and the SRB2 input code, then exercised under SDL2's dummy video
-  driver: 200 checks passed. Coverage includes D-pad hit testing and
-  8-direction state changes; jump, spin, fire, strafe left/right, and start
-  hit testing; key press/release events; repeated-finger and multi-touch
-  handling (including forward + strafe left + fire at the same time);
-  `I_TouchReset()` on focus loss with five held controls; the real iOS default
-  bindings from `G_DefineDefaultControls()` (Right Ctrl = fire, Q/E = strafe,
-  JOY1 buttons 0/2 = jump/spin); and `I_TouchGetLayout()` checks that every
-  drawn and hit area stays on screen and that no two hit areas overlap at
-  1040x480, 640x480, and 852x480. Offscreen overlay renders at 1040x480 and
-  640x480 were also inspected for the new FIRE and STRAFE buttons.
+  driver: 206 checks passed. Coverage includes the logical screen size
+  (`I_IOSGetLogicalScreenSize()` gives 1040x480 for both 844x390 points and
+  1170x2532 pixels, 852x480 for 16:9, 640x480 for 4:3, and 852x480 as the
+  invalid-size fallback); D-pad hit testing and 8-direction state changes;
+  jump, spin, fire, strafe left/right, and start hit testing; key
+  press/release events; repeated-finger and multi-touch handling (including
+  forward + strafe left + fire at the same time); `I_TouchReset()` on focus
+  loss with five held controls; the real iOS default bindings from
+  `G_DefineDefaultControls()` (Right Ctrl = fire, Q/E = strafe, JOY1 buttons
+  0/2 = jump/spin); and `I_TouchGetLayout()` checks that every drawn and hit
+  area stays on screen and that no two hit areas overlap at 1040x480,
+  640x480, and 852x480. Offscreen overlay renders at 1040x480 and 640x480 were
+  also inspected for the new FIRE and STRAFE buttons.
 
   To run the touch test from the repository root on Linux, install the SDL2
   development files (the `sdl2` pkg-config module) and run:
@@ -276,8 +297,8 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   export PKG_CONFIG_PATH="$PWD/build/host-prefix/lib/pkgconfig" # if built there
   cc -std=gnu2x -O2 -ffunction-sections -fdata-sections -DSRB2_IOS \
     $(pkg-config --cflags sdl2) -Isrc/sdl -Isrc \
-    tests/ios/test_touch.c src/sdl/ios/i_touch.c src/g_input.c \
-    -Wl,--gc-sections $(pkg-config --libs sdl2) -lm \
+    tests/ios/test_touch.c src/sdl/ios/i_touch.c src/sdl/ios/i_ios.c \
+    src/g_input.c -Wl,--gc-sections $(pkg-config --libs sdl2) -lm \
     -o build/touch-test/test_touch
   SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/touch-test/test_touch
   ```
@@ -294,11 +315,15 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
 
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
-- Workflow run [52199763411](https://github.com/chipzel6-debug/SRB2/actions/runs/52199763411)
-  (commit `3f7eacb2f`) completed successfully. Its `SRB2-iOS-unsigned-ipa`
-  artifact (id `18011809963`, 175,980,922 bytes, created
-  2026-12-28T01:27:12Z, not expired) was downloaded without a GitHub login
-  through nightly.link and inspected; see below. Before that, runs
+- Workflow run [52207814814](https://github.com/chipzel6-debug/SRB2/actions/runs/52207814814)
+  (commit `4864e289f`) completed successfully at 2026-12-28T02:32:12Z. Its
+  `SRB2-iOS-unsigned-ipa` artifact (id `18015578223`, 175,981,149 bytes,
+  created 2026-12-28T02:32:07Z, not expired) was downloaded without a GitHub
+  login through nightly.link and inspected; see below. Before that, run
+  [52199763411](https://github.com/chipzel6-debug/SRB2/actions/runs/52199763411)
+  (commit `3f7eacb2f`) also completed successfully and produced the first IPA
+  with the app icon and launch screen; its artifact id was `18011809963`
+  (175,980,922 bytes). Runs
   [52192562401](https://github.com/chipzel6-debug/SRB2/actions/runs/52192562401)
   (commit `7661d0413`) and
   [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
@@ -324,16 +349,19 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   `TARGET_DIRECTORY SRB2SDL2`, removes the unused loose icon copies, and makes
   the build script fail if either compiled resource is missing.
 
-Downloaded artifact (run 52199763411, commit `3f7eacb2f`):
+Downloaded artifact (run 52207814814, commit `4864e289f`):
 
-- The artifact zip (175,980,922 bytes, SHA-256
-  `2dd09d1e921a8aaf55de700e61bcc8c377f0d3f85be08ccfdff64103edf4caf8`) passed
-  `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,089,474 bytes, SHA-256
-  `19f6f7a9d0145a281e57803ffd8db8861279dfb1413c0f0c910ffec57c151216`). The
-  IPA passed `unzip -t` and has 401 entries, 393 of them files (196,157,173
+- The artifact zip (175,981,149 bytes, SHA-256
+  `189256f718dfe4a1b9f019301d3331330566327b61e39e0ef4d20de58a552f0e`) passed
+  `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,089,547 bytes, SHA-256
+  `d074189aabb40ebe89e8f4b6049dcae4f4f376247bc36aedb6e06ad8ddafe19c`). The
+  IPA passed `unzip -t` and has 401 entries, 393 of them files (196,157,253
   bytes before compression).
 - `Payload/SonicRoboBlast2.app/SonicRoboBlast2` is a Mach-O 64-bit arm64
-  executable (6,321,936 bytes).
+  executable (6,322,016 bytes, SHA-256
+  `d724c699bf1d1d3fe5c12aa5d08d7dc144fa5f2350cd943bd7decb196c4f6128`, 80 bytes
+  larger than the binary from run 52199763411) and contains the
+  `_I_IOSGetLogicalScreenSize` symbol.
 - `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
   `MinimumOSVersion` `15.0`, `DTSDKName` `iphoneos26.5`, `CFBundleIconName`
   `AppIcon`, `UILaunchStoryboardName` `LaunchScreen`, landscape-only
@@ -348,6 +376,7 @@ Downloaded artifact (run 52199763411, commit `3f7eacb2f`):
 - There is no `_CodeSignature` directory and no embedded provisioning profile,
   so the IPA is unsigned as expected.
 
-Not verified: code signing, installation, and running the app on iOS hardware
-or the simulator; audio, touch controls in game, controllers, and online play
-on device.
+Not verified on device: the screen-size fix in this IPA, code signing,
+installation, audio, touch controls in game, controllers, and online play. The
+user reported that the earlier IPA worked on an iPhone 13 after re-signing,
+except that it did not fill the screen.
