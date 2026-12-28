@@ -13,10 +13,13 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   is produced by `scripts/ios/build_ipa.sh`; a signed IPA can be produced when
   Apple signing credentials are available.
 - **The Xcode iOS build and IPA packaging work in CI.** GitHub Actions run
+  [52192562401](https://github.com/chipzel6-debug/SRB2/actions/runs/52192562401)
+  (commit `7661d0413`) completed successfully and its run page lists the
+  `SRB2-iOS-unsigned-ipa` artifact. The first successful run
   [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
   built `SonicRoboBlast2.app` for arm64 with Xcode 26.6 and the iOS 26.5 SDK,
-  packaged the unsigned IPA, and uploaded the `SRB2-iOS-unsigned-ipa` artifact
-  (166 MiB, 174,508,060 bytes).
+  packaged the unsigned IPA, and uploaded the artifact (166 MiB, 174,508,060
+  bytes, artifact id `18009485095`).
 - The IPA is unsigned and has not been installed or run on an iPhone or iPad.
   Signing, installation, audio, touch input in game, controllers, and online
   play on a device are not verified yet; see [Verification](#verification).
@@ -274,9 +277,12 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
 
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
-- Workflow run [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
-  (commit `8b1632dd8`) completed successfully. Its `Build IPA` and
-  `Upload IPA` steps succeeded. The earlier run
+- Workflow run [52192562401](https://github.com/chipzel6-debug/SRB2/actions/runs/52192562401)
+  (commit `7661d0413`) completed successfully, and its run page lists the
+  `SRB2-iOS-unsigned-ipa` artifact. Before that, run
+  [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
+  (commit `8b1632dd8`) completed successfully with its `Build IPA` and
+  `Upload IPA` steps. The earlier run
   [52184724675](https://github.com/chipzel6-debug/SRB2/actions/runs/52184724675)
   reached the end of `xcodebuild` with `** BUILD SUCCEEDED **`; that run shows
   AppleClang compiled and linked the arm64 app for iOS 15.0+, and only the
