@@ -12,7 +12,7 @@ permissions:
 jobs:
   sim-layout:
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,14 +55,16 @@ jobs:
           cmake --build build/simrepro --target simrepro --parallel 4 2>&1 | tee build/simout/build.log
           find build/simrepro -type d -name 'simrepro.app' -print | tee build/simout/app.txt
 
-      - name: Run in simulator
+      - name: Boot simulator
+        timeout-minutes: 7
         run: |
-          set +e
+          set -u
+          exec > >(tee -a build/simout/sim.log) 2>&1
           run_limit() {
             local secs="$1"; shift
             perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
           }
-          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
+          RUNTIME=$(run_limit 30 xcrun simctl list runtimes -j | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
           out = []
@@ -72,41 +74,58 @@ jobs:
           out.sort()
           print(out[-1][1] if out else "")
           ')
-          echo "runtime=$RUNTIME" | tee build/simout/device.log
+          echo "runtime=$RUNTIME"
           DEVICE=""
-          DEVTYPE=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-13)' | head -1 | tr -d ')')
-          echo "devicetype=$DEVTYPE" | tee -a build/simout/device.log
+          DEVTYPE=$(run_limit 30 xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-13)' | head -1 | tr -d ')')
+          echo "devicetype=$DEVTYPE"
           if [ -n "$DEVTYPE" ] && [ -n "$RUNTIME" ]; then
-            DEVICE=$(xcrun simctl create "SimRepro iPhone 13" "$DEVTYPE" "$RUNTIME" 2>> build/simout/device.log)
+            DEVICE=$(run_limit 60 xcrun simctl create "SimRepro iPhone 13" "$DEVTYPE" "$RUNTIME")
+            echo "created=$DEVICE"
           fi
           if [ -z "$DEVICE" ]; then
-            DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 17 \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-            echo "fallback existing device=$DEVICE" | tee -a build/simout/device.log
+            DEVICE=$(run_limit 30 xcrun simctl list devices available | grep -E "iPhone 17 \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+            echo "fallback existing device=$DEVICE"
           fi
-          echo "device=$DEVICE" | tee -a build/simout/device.log
-          xcrun simctl shutdown all >> build/simout/device.log 2>&1
-          xcrun simctl boot "$DEVICE" >> build/simout/device.log 2>&1
-          run_limit 300 xcrun simctl bootstatus "$DEVICE" -b > build/simout/bootstatus.log 2>&1
-          BOOT_RC=$?
-          echo "bootstatus rc=$BOOT_RC" | tee -a build/simout/device.log
-          tail -30 build/simout/bootstatus.log
-          if [ "$BOOT_RC" -ne 0 ]; then
-            echo "boot failed" | tee build/simout/run.log
-            exit 0
+          echo "$DEVICE" > build/simout/udid.txt
+          if [ -z "$DEVICE" ]; then
+            echo "no simulator device"
+            exit 1
           fi
+          run_limit 30 xcrun simctl boot "$DEVICE"
+          echo "boot rc=$?"
+          run_limit 240 xcrun simctl bootstatus "$DEVICE" -b
+          echo "bootstatus rc=$?"
+          run_limit 20 xcrun simctl list devices | grep -F "$DEVICE" || true
+          run_limit 60 xcrun simctl bootstatus "$DEVICE" -b
+          echo "second bootstatus rc=$?"
+
+      - name: Run app in simulator
+        timeout-minutes: 4
+        run: |
+          set +e
+          exec > >(tee -a build/simout/run.log) 2>&1
+          run_limit() {
+            local secs="$1"; shift
+            perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
+          }
+          DEVICE=$(cat build/simout/udid.txt)
           APP=$(find build/simrepro -type d -name 'simrepro.app' | head -1)
-          echo "app=$APP" | tee -a build/simout/run.log
-          ls -l "$APP" >> build/simout/run.log 2>&1
-          xcrun simctl install "$DEVICE" "$APP" >> build/simout/run.log 2>&1
-          xcrun simctl launch "$DEVICE" org.srb2.simrepro >> build/simout/run.log 2>&1
+          echo "device=$DEVICE app=$APP"
+          ls -l "$APP"
+          run_limit 60 xcrun simctl install "$DEVICE" "$APP"
+          echo "install rc=$?"
+          run_limit 30 xcrun simctl launch "$DEVICE" org.srb2.simrepro
+          echo "launch rc=$?"
           sleep 10
-          xcrun simctl io "$DEVICE" screenshot build/simout/launch.png >> build/simout/run.log 2>&1
-          DATA=$(xcrun simctl get_app_container "$DEVICE" org.srb2.simrepro data)
-          echo "data=$DATA" >> build/simout/run.log
-          cp "$DATA/Documents/diag.txt" build/simout/diag.txt 2>> build/simout/run.log
-          xcrun simctl spawn "$DEVICE" log show --last 2m --style compact --predicate 'process == "simrepro"' > build/simout/app.log 2>&1
-          xcrun simctl terminate "$DEVICE" org.srb2.simrepro >> build/simout/run.log 2>&1
-          xcrun simctl shutdown "$DEVICE" >> build/simout/run.log 2>&1
+          run_limit 30 xcrun simctl io "$DEVICE" screenshot build/simout/launch.png
+          echo "screenshot rc=$?"
+          DATA=$(run_limit 30 xcrun simctl get_app_container "$DEVICE" org.srb2.simrepro data)
+          echo "data=$DATA"
+          cp "$DATA/Documents/diag.txt" build/simout/diag.txt
+          echo "diag cp rc=$?"
+          run_limit 60 xcrun simctl spawn "$DEVICE" log show --last 2m --style compact --predicate 'process == "simrepro"' > build/simout/app.log 2>&1
+          run_limit 30 xcrun simctl terminate "$DEVICE" org.srb2.simrepro
+          echo "done"
 
       - name: Upload simulator results
         if: always()
