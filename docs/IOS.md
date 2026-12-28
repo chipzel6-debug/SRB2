@@ -23,8 +23,8 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   (commit `7661d0413`) and
   [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
   (commit `8b1632dd8`) built `SonicRoboBlast2.app` for arm64 with Xcode 26.6 and
-  the iOS 26.5 SDK and packaged the game data, but their IPA had no app icon or
-  launch screen.
+  the iOS 26.5 SDK and packaged the game data. The downloaded IPA from run
+  52192562401 had no app icon or launch screen.
 - The IPA is unsigned and has not been installed or run on an iPhone or iPad.
   Signing, installation, audio, touch input in game, controllers, and online
   play on a device are not verified yet; see [Verification](#verification).
@@ -303,7 +303,8 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   (commit `7661d0413`) and
   [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
   (commit `8b1632dd8`) also completed successfully and produced an IPA with the
-  game data, but without the app icon and launch screen. The earlier run
+  game data; the downloaded IPA from run 52192562401 had no app icon or launch
+  screen. The earlier run
   [52184724675](https://github.com/chipzel6-debug/SRB2/actions/runs/52184724675)
   reached the end of `xcodebuild` with `** BUILD SUCCEEDED **`; that run shows
   AppleClang compiled and linked the arm64 app for iOS 15.0+, and only the
@@ -316,8 +317,8 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   `HAVE_UNISTD_H`; libpng needed the `fp.h` shim; four libpng ARM64 NEON
   symbols were undefined until the three NEON C sources were added; the game
   data was not in the `.app` root until the post-build helper target was
-  added; and the first downloadable IPA (artifact `18009777889` from run
-  52192562401) had no `Assets.car` or `LaunchScreen.storyboardc` because the
+  added; and the IPA downloaded from run 52192562401 (artifact `18009777889`)
+  had no `Assets.car` or `LaunchScreen.storyboardc` because the
   `MACOSX_PACKAGE_LOCATION` source property was set outside the target's
   directory scope. Commit `3f7eacb2f` fixes that with
   `TARGET_DIRECTORY SRB2SDL2`, removes the unused loose icon copies, and makes
