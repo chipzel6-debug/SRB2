@@ -10,6 +10,7 @@
 #import <objc/runtime.h>
 #include "SDL.h"
 #include "SDL_syswm.h"
+#include "i_ios_uikit.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -202,6 +203,8 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 	write_diag("after CreateTexture");
+	I_IOSFitWindowToDisplay(window);
+	write_diag("after FitWindow");
 
 	start = SDL_GetTicks();
 	for (;;) {
@@ -210,9 +213,16 @@ int main(int argc, char *argv[])
 				write_diag("quit");
 				return 0;
 			}
-			if (event.type == SDL_WINDOWEVENT && diagfile) {
-				fprintf(diagfile, "event: window %u data %d,%d\n", (unsigned)event.window.event, event.window.data1, event.window.data2);
-				fflush(diagfile);
+			if (event.type == SDL_WINDOWEVENT) {
+				if (event.window.event == SDL_WINDOWEVENT_SHOWN ||
+				    event.window.event == SDL_WINDOWEVENT_RESIZED ||
+				    event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+					I_IOSFitWindowToDisplay(window);
+				}
+				if (diagfile) {
+					fprintf(diagfile, "event: window %u data %d,%d\n", (unsigned)event.window.event, event.window.data1, event.window.data2);
+					fflush(diagfile);
+				}
 			}
 		}
 		draw_frame();

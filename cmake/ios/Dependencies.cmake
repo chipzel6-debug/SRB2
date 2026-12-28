@@ -114,6 +114,45 @@ FetchContent_Declare(SDL2
 	GIT_SHALLOW FALSE
 )
 
+# SDL2 2.32.10 uses UIApplication.statusBarOrientation to choose window and
+# display orientation. That API is a no-op on iOS 27 and returns unknown, so a
+# landscape window can get a portrait view frame and the game draws in the
+# top-left corner. Patch the fetched SDL2 sources before they are configured.
+# The patch is idempotent so restored build caches keep working.
+FetchContent_GetProperties(SDL2)
+if(NOT sdl2_POPULATED)
+	if(POLICY CMP0169)
+		cmake_policy(PUSH)
+		cmake_policy(SET CMP0169 OLD)
+	endif()
+	FetchContent_Populate(SDL2)
+	if(POLICY CMP0169)
+		cmake_policy(POP)
+	endif()
+endif()
+
+set(SRB2_SDL2_ORIENTATION_PATCH "${CMAKE_CURRENT_LIST_DIR}/patches/sdl2-uikit-orientation.patch")
+if(NOT EXISTS "${sdl2_SOURCE_DIR}/.git")
+	message(FATAL_ERROR "SDL2 source is not a git checkout, cannot apply ${SRB2_SDL2_ORIENTATION_PATCH}")
+endif()
+execute_process(
+	COMMAND git apply --reverse --check "${SRB2_SDL2_ORIENTATION_PATCH}"
+	WORKING_DIRECTORY "${sdl2_SOURCE_DIR}"
+	RESULT_VARIABLE SRB2_SDL2_PATCH_APPLIED
+	OUTPUT_QUIET
+	ERROR_QUIET
+)
+if(NOT SRB2_SDL2_PATCH_APPLIED EQUAL 0)
+	execute_process(
+		COMMAND git apply "${SRB2_SDL2_ORIENTATION_PATCH}"
+		WORKING_DIRECTORY "${sdl2_SOURCE_DIR}"
+		RESULT_VARIABLE SRB2_SDL2_PATCH_RESULT
+	)
+	if(NOT SRB2_SDL2_PATCH_RESULT EQUAL 0)
+		message(FATAL_ERROR "Failed to apply ${SRB2_SDL2_ORIENTATION_PATCH} to SDL2")
+	endif()
+endif()
+
 FetchContent_MakeAvailable(SDL2)
 
 if(DEFINED SDL2_BINARY_DIR)

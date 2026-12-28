@@ -2,14 +2,15 @@ name: iOS IPA
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - "freebuff/6d9c74fb83aafc31a23e9fcb"
-    tags:
-      - "v*"
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
+  # Paused while the simulator test workflow is being developed.
+  # push:
+  #   branches:
+  #     - "freebuff/6d9c74fb83aafc31a23e9fcb"
+  #   tags:
+  #     - "v*"
+  #   paths-ignore:
+  #     - "docs/**"
+  #     - "**/*.md"
 
 permissions:
   contents: read

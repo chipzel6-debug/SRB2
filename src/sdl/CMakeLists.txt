@@ -219,6 +219,8 @@ elseif(SRB2_CONFIG_IOS)
 	target_sources(SRB2SDL2 PRIVATE
 		ios/i_ios.c
 		ios/i_ios.h
+		ios/i_ios_uikit.m
+		ios/i_ios_uikit.h
 		ios/i_touch.c
 		ios/i_touch.h
 	)

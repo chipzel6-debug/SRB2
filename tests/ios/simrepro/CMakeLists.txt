@@ -16,13 +16,20 @@ set(SDL2_DISABLE_SDL2MAIN OFF CACHE BOOL "" FORCE)
 set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
 set(SDL_HIDAPI_LIBUSB OFF CACHE BOOL "" FORCE)
 
-FetchContent_Declare(SDL2
-	URL https://github.com/libsdl-org/SDL/archive/5d249570393f7a37e037abf22cd6012a4cc56a71.tar.gz # release-2.32.10
-	URL_HASH SHA256=10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373
-)
-FetchContent_MakeAvailable(SDL2)
+set(SIM_SDL2_SRC "" CACHE PATH "Pre-fetched SDL2 source directory")
+if(SIM_SDL2_SRC AND EXISTS "${SIM_SDL2_SRC}/CMakeLists.txt")
+	add_subdirectory("${SIM_SDL2_SRC}" "${CMAKE_BINARY_DIR}/sdl2-build")
+else()
+	FetchContent_Declare(SDL2
+		URL https://github.com/libsdl-org/SDL/archive/5d249570393f7a37e037abf22cd6012a4cc56a71.tar.gz # release-2.32.10
+		URL_HASH SHA256=10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373
+	)
+	FetchContent_MakeAvailable(SDL2)
+endif()
 
-add_executable(simrepro MACOSX_BUNDLE simrepro.m)
+set(SRB2_IOS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/sdl/ios")
+add_executable(simrepro MACOSX_BUNDLE simrepro.m "${SRB2_IOS_DIR}/i_ios_uikit.m")
+target_include_directories(simrepro PRIVATE "${SRB2_IOS_DIR}")
 target_link_libraries(simrepro PRIVATE SDL2::SDL2main SDL2::SDL2)
 target_link_libraries(simrepro PRIVATE
 	"-framework UIKit"

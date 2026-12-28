@@ -84,6 +84,7 @@
 #include "sdlmain.h"
 #ifdef SRB2_IOS
 #include "ios/i_ios.h"
+#include "ios/i_ios_uikit.h"
 #include "ios/i_touch.h"
 #endif
 #ifdef HWRENDER
@@ -702,6 +703,13 @@ static void Impl_HandleWindowEvent(SDL_WindowEvent evt)
 			break;
 		case SDL_WINDOWEVENT_MAXIMIZED:
 			break;
+#ifdef SRB2_IOS
+		case SDL_WINDOWEVENT_SHOWN:
+		case SDL_WINDOWEVENT_RESIZED:
+		case SDL_WINDOWEVENT_SIZE_CHANGED:
+			I_IOSFitWindowToDisplay(window);
+			break;
+#endif
 	}
 
 	if (mousefocus && kbfocus)
@@ -1980,6 +1988,10 @@ void I_StartupGraphics(void)
 	SDLdoUngrabMouse();
 
 	SDL_RaiseWindow(window);
+
+#ifdef SRB2_IOS
+	I_IOSFitWindowToDisplay(window);
+#endif
 
 	if (mousegrabok && !disable_mouse)
 		SDLdoGrabMouse();

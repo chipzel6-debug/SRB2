@@ -33,18 +33,26 @@ jobs:
             xcrun simctl list devices available | head -60
           } 2>&1 | tee build/simrepro-logs/toolchain.log
 
+      - name: Restore SDL2 source from the iOS build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ios-unsigned/_deps
+          key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
+
       - name: Configure
         continue-on-error: true
         run: |
           set -o pipefail
           mkdir -p build/simrepro-logs
           cp src/sdl/ios/LaunchScreen.storyboard tests/ios/simrepro/LaunchScreen.storyboard
+          ls build/ios-unsigned/_deps | tee build/simrepro-logs/cache.log
           perl -e 'alarm shift; exec @ARGV' 180 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 2>&1 | tee build/simrepro-logs/configure.log
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DSIM_SDL2_SRC="$PWD/build/ios-unsigned/_deps/sdl2-src" 2>&1 | tee build/simrepro-logs/configure.log
 
       - name: Build
         continue-on-error: true
