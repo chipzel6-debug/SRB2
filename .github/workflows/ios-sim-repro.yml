@@ -10,8 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-sim-repro-${{ github.ref }}
-  cancel-in-progress: true
+  group: ios-sim-repro-${{ github.run_id }}
 
 jobs:
   sim-repro:
