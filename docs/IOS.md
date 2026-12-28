@@ -14,13 +14,15 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   Apple signing credentials are available.
 - **The Xcode iOS build and IPA packaging work in CI.** The latest GitHub
   Actions run
-  [52232656032](https://github.com/chipzel6-debug/SRB2/actions/runs/52232656032)
-  (commit `48a047d98`) completed successfully at 2026-12-28T06:00:21Z. Its
-  downloaded `SRB2-iOS-unsigned-ipa` artifact (id `18025543651`, 175,983,887
-  bytes, created 2026-12-28T06:00:11Z) holds `SRB2-iOS-unsigned.ipa` with the
+  [52245846340](https://github.com/chipzel6-debug/SRB2/actions/runs/52245846340)
+  (commit `dc3530980`) completed successfully at 2026-12-28T07:32:56Z. Its
+  downloaded `SRB2-iOS-unsigned-ipa` artifact (id `18031440931`, 175,983,720
+  bytes, created 2026-12-28T07:32:44Z) holds `SRB2-iOS-unsigned.ipa` with the
   arm64 app, the game data, the compiled app icon and launch screen, and the
-  iOS landscape screen-fit fix (patched SDL2 2.32.10 plus the UIKit view-fit
-  helper). Earlier successful runs
+  iOS screen-fit fix (patched SDL2 2.32.10 plus the UIKit view-size helper).
+  Earlier successful runs
+  [52232656032](https://github.com/chipzel6-debug/SRB2/actions/runs/52232656032)
+  (commit `48a047d98`),
   [52229721343](https://github.com/chipzel6-debug/SRB2/actions/runs/52229721343)
   (commit `d0d8e41a2`),
   [52226788157](https://github.com/chipzel6-debug/SRB2/actions/runs/52226788157)
@@ -43,21 +45,27 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
 - The user reported that the earlier IPA from run 52199763411 worked on an
   iPhone 13 after re-signing, except that the screen did not fill the display.
   After run 52207814814, the user reported that the game screen was still in
-  the top-left corner of the iPhone. The likely cause is SDL2 2.32.10's UIKit
-  code: it chooses the view frame and display orientation from
+  the top-left corner of the iPhone. After run 52232656032, the user reported
+  that the screen was gone and too high. The likely cause is SDL2 2.32.10's
+  UIKit code: it chooses the view frame and display orientation from
   `UIApplication.statusBarOrientation`, which is a no-op returning
   `UIInterfaceOrientationUnknown` on iOS 27. An unknown orientation could make
-  SDL swap a correct landscape view into a portrait frame. The fix backports
-  the SDL3 orientation handling in
-  `cmake/ios/patches/sdl2-uikit-orientation.patch` and adds a UIKit helper,
-  `src/sdl/ios/i_ios_uikit.m`, that fits the window, root view, and SDL render
-  view to the landscape display bounds. The final run 52232656032 also prefers
-  the Info.plist supported orientation family when UIKit reports a portrait
-  status bar orientation during a landscape-only launch. The new IPA from run
-  52232656032 includes these changes. It is unsigned and has not been installed or run on
-  a device yet. Signing, installation of this build, the on-screen fit on a
-  real iPhone, audio, touch input in game, controllers, and online play on a
-  device are not verified by the project; see [Verification](#verification).
+  SDL swap a correct landscape view into a portrait frame. In run 52232656032
+  the helper also changed the UIWindow frame and asked for geometry updates
+  while SDL set view frames, and the Metal viewport could keep a stale size
+  after the drawable changed. The fix in commit `dc3530980` follows the
+  UIWindow bounds as-is on iOS 13+ (patched SDL2 2.32.10 in
+  `cmake/ios/patches/sdl2-uikit-orientation.patch`), sends SIZE_CHANGED on
+  every view layout even when the point size is unchanged, and rechecks the
+  real Metal drawable size before each frame so the logical viewport is
+  updated when the drawable changes. The helper in
+  `src/sdl/ios/i_ios_uikit.m` now only keeps the SDL view at the size of its
+  UIWindow; it does not resize the UIWindow or request orientation changes.
+  The new IPA from run 52245846340 includes these changes. It is unsigned and
+  has not been installed or run on a device yet. Signing, installation of this
+  build, the on-screen fit on a real iPhone, audio, touch input in game,
+  controllers, and online play on a device are not verified by the project;
+  see [Verification](#verification).
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
   unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
   push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
@@ -185,9 +193,12 @@ size or opacity settings.
   (idempotently, so restored build caches keep working). The patch replaces
   `statusBarOrientation` use with `UIKit_GetInterfaceOrientation()` (the active
   `UIWindowScene.effectiveGeometry.interfaceOrientation` on iOS 16+, with a
-  `statusBarOrientation` fallback), stops swapping window bounds on iOS 13+,
-  gives landscape-only apps a landscape view frame, and falls back to the
-  Info.plist supported orientations when the interface orientation is unknown.
+  `statusBarOrientation` fallback), stops swapping the view frame on iOS 13+
+  (`UIKit_ComputeViewFrame` now returns the UIWindow bounds as-is), always
+  posts `SDL_WINDOWEVENT_SIZE_CHANGED` from `viewDidLayoutSubviews` when the
+  view size is unchanged so the renderer recomputes its viewport, and falls
+  back to the Info.plist supported orientations when the interface orientation
+  is unknown.
   `src/sdl/CMakeLists.txt` links the required Apple frameworks (UIKit,
   Foundation, CoreGraphics, QuartzCore, Metal, OpenGLES, CoreAudio,
   AudioToolbox, AVFoundation, CoreMotion, GameController, CoreHaptics, and
@@ -210,12 +221,13 @@ size or opacity settings.
     640 through 1280. For an iPhone 13 (844x390 points or 1170x2532 pixels in
     landscape) this gives 1040x480.
   - `i_ios_uikit.m` and `i_ios_uikit.h` provide
-    `I_IOSFitWindowToDisplay(SDL_Window *)`. It reads the SDL UIKit window and
-    display bounds, makes a portrait-shaped full-screen window landscape on
-    iOS 26+ (or requests a landscape geometry update for scene-based apps),
-    and sets the root view and SDL render view to fill the screen so the Metal
-    drawable is updated to the full display size. It is called at startup, when
-    the window is shown or resized, and when the app returns to the foreground.
+    `I_IOSFitWindowToDisplay(SDL_Window *)`. It installs a `setFrame:` hook on
+    SDL's UIKit view class that keeps the view size equal to the bounds of the
+    UIWindow that holds it (the origin is kept for the on-screen keyboard
+    offset), and updates a drifted root view size. It never changes the
+    UIWindow frame and never requests orientation or geometry changes. It is
+    called at startup, when the window is shown or resized, and when the app
+    returns to the foreground.
   - `i_touch.c` draws the translucent gamepad (D-pad, A/JUMP, B/SPIN,
     C/FIRE, L/R STRAFE, and Start) with `SDL_RenderGeometry` and posts normal
     SRB2 key events (`D_PostEvent`).
@@ -244,6 +256,10 @@ size or opacity settings.
   same logical coordinates, and draws the overlay after each frame. On iOS it
   also calls `I_IOSFitWindowToDisplay(window)` at graphics startup, on window
   shown/resized/size-changed events, and when the app enters the foreground.
+  `Impl_IOSUpdateRendererOutput()` checks `SDL_GetRendererOutputSize()` before
+  each software frame; when the Metal drawable size differs from the last
+  seen size it calls `SDL_RenderSetLogicalSize(renderer, src_rect.w,
+  src_rect.h)` so the viewport follows the current drawable.
 - `src/g_input.c` adjusts the default iOS control bindings for the touch
   overlay: arrow keys for movement and turning, and Q/E for strafing. Fire
   stays on Right Ctrl.
@@ -290,12 +306,12 @@ device-management tooling.
   opacity, or button layout.
 - **New builds are not yet verified on a real iPhone or iPad.** The user
   reported that the earlier IPA worked on an iPhone 13 after re-signing, but
-  that the game screen stayed in the top-left corner even with the 1040x480
-  logical resolution from run 52207814814. The SDL2 orientation patch and the
-  UIKit view-fit helper in run 52232656032 are meant to fix that, but the
-  on-screen fit of the new build, signing, installation, audio, touch input in
-  game, MFi controller input, and performance still need to be checked on
-  hardware.
+  that the screen did not fill the display (run 52199763411), then stayed in
+  the top-left corner (run 52207814814), then was gone and too high (run
+  52232656032). The SDL2 and renderer viewport changes in run 52245846340 are
+  meant to fix that, but the on-screen fit of the new build, signing,
+  installation, audio, touch input in game, MFi controller input, and
+  performance still need to be checked on hardware.
 
 ## Verification
 
@@ -353,29 +369,43 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   were checked for the expected dimensions. `scripts/ios/build_ipa.sh` passed
   `bash -n` and `--help`, and `.github/workflows/ios-ipa.yml` was parsed as
   YAML.
+- For commit `dc3530980`, the touch test was rebuilt and passed again on Linux
+  with host SDL2 (`ALL TESTS PASSED`), `i_video.c` type-checked with
+  `-DSRB2_IOS` up to the end of the file (the only errors were unrelated
+  missing host types in later existing code), and
+  `cmake/ios/patches/sdl2-uikit-orientation.patch` was checked with
+  `git apply --reverse --check` on the patched SDL2 tree and
+  `patch -p1 --dry-run` on a clean SDL2 2.32.10 tree. The Objective-C UIKit
+  helper and SDL2 patch compile in CI only; they were not compiled locally.
 
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
 - The latest workflow run
-  [52232656032](https://github.com/chipzel6-debug/SRB2/actions/runs/52232656032)
-  (commit `48a047d98`) completed successfully at 2026-12-28T06:00:21Z with the
+  [52245846340](https://github.com/chipzel6-debug/SRB2/actions/runs/52245846340)
+  (commit `dc3530980`) completed successfully at 2026-12-28T07:32:56Z with the
   strict workflow (the IPA step fails the job if `dist/*.ipa` is missing). Its
-  `SRB2-iOS-unsigned-ipa` artifact (id `18025543651`, 175,983,887 bytes,
-  created 2026-12-28T06:00:11Z) was downloaded through nightly.link. The arm64
-  executable (6,339,952 bytes) contains the `_I_IOSFitWindowToDisplay`,
-  `_UIKit_GetConfiguredOrientations`, `_UIKit_GetInterfaceOrientation`,
-  `_UIKit_ComputeViewFrame`, `_UIKit_IsDisplayLandscape`, and
-  `_I_IOSGetLogicalScreenSize` symbols. The immediately prior run
+  build step ran from 07:14:08Z to 07:32:28Z. Its `SRB2-iOS-unsigned-ipa`
+  artifact (id `18031440931`, 175,983,720 bytes, created
+  2026-12-28T07:32:44Z) was downloaded through nightly.link. The arm64
+  executable (6,323,488 bytes) contains the `_I_IOSFitWindowToDisplay`,
+  `_I_IOSSetViewFrame`, `_UIKit_GetConfiguredOrientations`,
+  `_UIKit_GetInterfaceOrientation`, `_UIKit_ComputeViewFrame`,
+  `_UIKit_IsDisplayLandscape`, and `_I_IOSGetLogicalScreenSize` symbols. No
+  build-log artifact was uploaded because that step is skipped when the build
+  succeeds; the build step itself succeeded. The previous workflow run
+  [52232656032](https://github.com/chipzel6-debug/SRB2/actions/runs/52232656032)
+  (commit `48a047d98`) completed successfully at 2026-12-28T06:00:21Z; its
+  artifact id was `18025543651` (175,983,887 bytes). The earlier run
   [52229721343](https://github.com/chipzel6-debug/SRB2/actions/runs/52229721343)
   (commit `d0d8e41a2`) uploaded its build log (`ios-build-log`, id
   `18024511997`, 52,719 bytes), which ends with `** BUILD SUCCEEDED **` (6,280
   lines) and shows AppleClang compiling `src/sdl/ios/i_ios_uikit.m` (target
   `SRB2SDL2`) and the patched `SDL_uikitvideo.m`, `SDL_uikitmodes.m`, and
-  `SDL_uikitappdelegate.m` with no warnings from the new code. The final run
-  uses the same files plus a small reorder in `UIKit_IsDisplayLandscape` and
-  built successfully. A temporary simulator test app was set up during
-  development, but its configure step did not finish and the app was never
-  launched, so the new layout was not observed in a simulator.
+  `SDL_uikitappdelegate.m` with no warnings from the new code. That log is from
+  the earlier version of the orientation patch, before the helper rewrite and
+  the viewport changes in `dc3530980`. A temporary simulator test app was set
+  up during development, but its configure step did not finish and the app was
+  never launched, so the new layout was not observed in a simulator.
 - Workflow run [52207814814](https://github.com/chipzel6-debug/SRB2/actions/runs/52207814814)
   (commit `4864e289f`) completed successfully at 2026-12-28T02:32:12Z. Its
   `SRB2-iOS-unsigned-ipa` artifact (id `18015578223`, 175,981,149 bytes,
@@ -410,16 +440,38 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   `TARGET_DIRECTORY SRB2SDL2`, removes the unused loose icon copies, and makes
   the build script fail if either compiled resource is missing.
 
-Downloaded artifact (run 52232656032, commit `48a047d98`):
+Downloaded artifact (run 52245846340, commit `dc3530980`):
+
+- The artifact zip (175,983,720 bytes, SHA-256
+  `10de258a20aebd33d8c47fe265a47c8ee9449cdb89cff52f5a4c6bcc511587c8`) passed
+  `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,091,849 bytes, SHA-256
+  `2bd21b2949bc5d0ca11c2c0cf5517429ab746e83b39654b624b4ba74295e7aad`). The
+  IPA passed `unzip -t` and has 401 entries (393 files and 8 directories). The
+  arm64 executable is 6,323,488 bytes (SHA-256
+  `a81d294736fda7fb6d67a0f299e2f750e1cd6f8cd455b45d6c963316e404e1f5`), 16,464
+  bytes smaller than the binary from run 52232656032 because the UIKit helper
+  no longer contains the window/geometry fitting code.
+- `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
+  `MinimumOSVersion` `15.0`, `DTSDKName` `iphoneos26.5`, `CFBundleIconName`
+  `AppIcon`, `UILaunchStoryboardName` `LaunchScreen`, `UIRequiresFullScreen`
+  true, landscape-only orientations for iPhone and iPad, `UIDeviceFamily` 1
+  and 2, and no `UIApplicationSceneManifest`. `Assets.car`, the app icons,
+  `LaunchScreen.storyboardc`, the `.pk3` files, `models.dat`, and the
+  `models/` tree are in the app root. `srb2.pk3` passed `unzip -t`. There is
+  no `_CodeSignature` directory and no embedded provisioning profile, so the
+  IPA is unsigned as expected.
+
+Previous downloaded artifact (run 52232656032, commit `48a047d98`; the user
+reported that its screen was gone and too high):
 
 - The artifact zip (175,983,887 bytes, SHA-256
   `39f1532b8d58cd88e126ef7bcaa3efb35e97b3ba07d7e48045e92158b392c67e`) passed
   `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,091,674 bytes, SHA-256
   `f6b4071441fc87fb488735e71871724af5a204f16289a1150569a608faa9e969`). The
   IPA passed `unzip -t` and has 401 entries (393 files and 8 directories,
-  196,175,189 bytes before compression). The binary is 17,936 bytes larger than
-  the binary from run 52207814814 because it includes the UIKit helper and the
-  patched SDL2 orientation code.
+  196,175,189 bytes before compression). The binary was 17,936 bytes larger
+  than the binary from run 52207814814 because it included the UIKit helper
+  and the patched SDL2 orientation code from that build.
 - `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
   `MinimumOSVersion` `15.0`, `DTSDKName` `iphoneos26.5`, `CFBundleIconName`
   `AppIcon`, `UILaunchStoryboardName` `LaunchScreen`, `UIRequiresFullScreen`
@@ -428,8 +480,8 @@ Downloaded artifact (run 52232656032, commit `48a047d98`):
   files, `models.dat`, and the `models/` tree are in the app root. There is no
   `_CodeSignature` directory, so the IPA is unsigned as expected.
 
-Previous downloaded artifact (run 52207814814, commit `4864e289f`; the user
-reported that its 1040x480 fix did not fill the screen):
+Earlier downloaded artifact (run 52207814814, commit `4864e289f`; the user
+reported that the game appeared in the top-left corner):
 
 - The artifact zip (175,981,149 bytes, SHA-256
   `189256f718dfe4a1b9f019301d3331330566327b61e39e0ef4d20de58a552f0e`) passed
@@ -456,7 +508,8 @@ reported that its 1040x480 fix did not fill the screen):
 - There is no `_CodeSignature` directory and no embedded provisioning profile,
   so the IPA is unsigned as expected.
 
-Not verified on device: the on-screen fit of run 52232656032 on an iPhone,
+Not verified on device: the on-screen fit of run 52245846340 on an iPhone,
 code signing, installation, audio, touch controls in game, controllers, and
 online play. The user reported that the earlier IPA worked on an iPhone 13
-after re-signing, but the screen content stayed in the top-left corner.
+after re-signing, but the screen did not fill the display, then appeared in the
+top-left corner, and in run 52232656032 was gone and too high.
