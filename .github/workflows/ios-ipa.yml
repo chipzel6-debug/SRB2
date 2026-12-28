@@ -44,14 +44,13 @@ jobs:
           key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Build IPA
-        continue-on-error: true
         run: |
           chmod +x scripts/ios/build_ipa.sh
           set -o pipefail
           scripts/ios/build_ipa.sh --output dist/SRB2-iOS-unsigned.ipa 2>&1 | tee build.log
 
       - name: Report build errors
-        if: always()
+        if: failure()
         run: |
           python3 - <<'PY'
           import pathlib, re
@@ -113,7 +112,7 @@ jobs:
           PY
 
       - name: Upload build log
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: ios-build-log
@@ -126,7 +125,7 @@ jobs:
         with:
           name: SRB2-iOS-unsigned-ipa
           path: dist/*.ipa
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
       - name: Save dependencies and game assets
