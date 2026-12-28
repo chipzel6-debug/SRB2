@@ -21,36 +21,37 @@ index 31b114a..93cd118 100644
          /* We always want portrait-oriented size, to match UILaunchImageSize. */
          if (screenw > screenh) {
 diff --git a/src/video/uikit/SDL_uikitmodes.m b/src/video/uikit/SDL_uikitmodes.m
-index 97c59c2..a28e9ce 100644
+index 97c59c2..8361cf6 100644
 --- a/src/video/uikit/SDL_uikitmodes.m
 +++ b/src/video/uikit/SDL_uikitmodes.m
-@@ -355,8 +355,23 @@ SDL_bool UIKit_IsDisplayLandscape(UIScreen *uiscreen)
+@@ -355,8 +355,24 @@ SDL_bool UIKit_IsDisplayLandscape(UIScreen *uiscreen)
  {
  #if !TARGET_OS_TV
      if (uiscreen == [UIScreen mainScreen]) {
 -        return UIInterfaceOrientationIsLandscape([UIApplication sharedApplication].statusBarOrientation);
 -    } else
 +        UIInterfaceOrientation orientation = UIKit_GetInterfaceOrientation();
++        NSUInteger supported = UIKit_GetConfiguredOrientations();
++
++        /* If the app supports only one orientation family, use it. UIKit can
++         * report a portrait status bar orientation while a landscape-only
++         * window is still launching, and the interface orientation is unknown
++         * on iOS 27 where statusBarOrientation is a no-op. */
++        if (supported != 0) {
++            BOOL hasLandscape = (supported & UIInterfaceOrientationMaskLandscape) != 0;
++            BOOL hasPortrait = (supported & (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskPortraitUpsideDown)) != 0;
++            if (hasLandscape != hasPortrait) {
++                return hasLandscape ? SDL_TRUE : SDL_FALSE;
++            }
++        }
 +        if (orientation != UIInterfaceOrientationUnknown) {
 +            return UIInterfaceOrientationIsLandscape(orientation);
-+        } else {
-+            /* The interface orientation is not known yet, or statusBarOrientation
-+             * is a no-op (iOS 27 and later). If the app supports only one
-+             * orientation family, use that; otherwise use the screen shape. */
-+            NSUInteger supported = UIKit_GetConfiguredOrientations();
-+            if (supported != 0) {
-+                BOOL hasLandscape = (supported & UIInterfaceOrientationMaskLandscape) != 0;
-+                BOOL hasPortrait = (supported & (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskPortraitUpsideDown)) != 0;
-+                if (hasLandscape != hasPortrait) {
-+                    return hasLandscape ? SDL_TRUE : SDL_FALSE;
-+                }
-+            }
 +        }
 +    }
  #endif /* !TARGET_OS_TV */
      {
          CGSize size = uiscreen.bounds.size;
-@@ -525,9 +540,19 @@ void UIKit_QuitModes(_THIS)
+@@ -525,9 +541,19 @@ void UIKit_QuitModes(_THIS)
  #if !TARGET_OS_TV
  void SDL_OnApplicationDidChangeStatusBarOrientation(void)
  {
@@ -71,7 +72,7 @@ index 97c59c2..a28e9ce 100644
      if (display) {
          SDL_DisplayMode *desktopmode = &display->desktop_mode;
          SDL_DisplayMode *currentmode = &display->current_mode;
-@@ -550,7 +575,7 @@ void SDL_OnApplicationDidChangeStatusBarOrientation(void)
+@@ -550,7 +576,7 @@ void SDL_OnApplicationDidChangeStatusBarOrientation(void)
              currentmode->h = height;
          }
  

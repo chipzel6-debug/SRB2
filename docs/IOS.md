@@ -365,9 +365,8 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   `_UIKit_GetConfiguredOrientations`, `_UIKit_GetInterfaceOrientation`,
   `_UIKit_ComputeViewFrame`, `_UIKit_IsDisplayLandscape`, and
   `_I_IOSGetLogicalScreenSize` symbols. A temporary simulator test app was
-  used to check the first builds, but the simulator configure step was too
-  slow and did not complete, so the new layout was not observed in a
-  simulator.
+  set up during development, but its configure step did not finish and the app
+  was never launched, so the new layout was not observed in a simulator.
 - Workflow run [52207814814](https://github.com/chipzel6-debug/SRB2/actions/runs/52207814814)
   (commit `4864e289f`) completed successfully at 2026-12-28T02:32:12Z. Its
   `SRB2-iOS-unsigned-ipa` artifact (id `18015578223`, 175,981,149 bytes,
@@ -408,8 +407,8 @@ Downloaded artifact (run 52229721343, commit `d0d8e41a2`):
   `0d3c5322de7962d318fc5b1315697ebb5f04261476d2c645d50f4fd1cfc6b69e`) passed
   `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,092,510 bytes, SHA-256
   `acf7226fea87a1c8277e392cff853f6c92ea1308b1535e5de901b4611807d9be`). The
-  IPA passed `unzip -t` and has 401 entries (400 app files, 196,175,189 bytes
-  before compression). The binary is 17,936 bytes larger than the binary from
+  IPA passed `unzip -t` and has 401 entries (393 files and 8 directories,
+  196,175,189 bytes before compression). The binary is 17,936 bytes larger than the binary from
   run 52207814814 because it includes the UIKit helper and the patched SDL2
   orientation code.
 - `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
