@@ -56,7 +56,7 @@ jobs:
           find build/simrepro -type d -name 'simrepro.app' -print | tee build/simout/app.txt
 
       - name: Boot simulator
-        timeout-minutes: 7
+        timeout-minutes: 15
         run: |
           set -u
           exec > >(tee -a build/simout/sim.log) 2>&1
@@ -102,12 +102,12 @@ jobs:
             echo "no simulator device"
             exit 1
           fi
-          run_limit 30 xcrun simctl boot "$DEVICE"
+          run_limit 60 xcrun simctl boot "$DEVICE"
           echo "boot rc=$?"
-          run_limit 240 xcrun simctl bootstatus "$DEVICE" -b
+          run_limit 720 xcrun simctl bootstatus "$DEVICE" -b
           echo "bootstatus rc=$?"
           run_limit 20 xcrun simctl list devices | grep -F "$DEVICE" || true
-          run_limit 60 xcrun simctl bootstatus "$DEVICE" -b
+          run_limit 180 xcrun simctl bootstatus "$DEVICE" -b
           echo "second bootstatus rc=$?"
 
       - name: Run app in simulator
@@ -195,7 +195,7 @@ jobs:
           ls -la "$APP" | head -30
 
       - name: Boot simulator
-        timeout-minutes: 7
+        timeout-minutes: 15
         run: |
           set -u
           mkdir -p build/simgameout
@@ -238,11 +238,11 @@ jobs:
           echo "$DEVICE" > build/simgameout/udid.txt
           echo "device=$DEVICE"
           test -n "$DEVICE" || exit 1
-          run_limit 30 xcrun simctl boot "$DEVICE"
+          run_limit 60 xcrun simctl boot "$DEVICE"
           echo "boot rc=$?"
-          run_limit 240 xcrun simctl bootstatus "$DEVICE" -b
+          run_limit 720 xcrun simctl bootstatus "$DEVICE" -b
           echo "bootstatus rc=$?"
-          run_limit 60 xcrun simctl bootstatus "$DEVICE" -b
+          run_limit 180 xcrun simctl bootstatus "$DEVICE" -b
           echo "second bootstatus rc=$?"
 
       - name: Run SRB2 in simulator
