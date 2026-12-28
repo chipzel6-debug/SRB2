@@ -150,16 +150,16 @@ jobs:
           path: |
             build/ios-assets
             build/ios-unsigned/_deps
-          key: ios-deps-Darwin-X64-v1
+          key: ios-deps-macOS-X64-v1
 
       - name: Configure and build SRB2 for simulator
         run: |
           set -o pipefail
           mkdir -p build/simgameout
-          ls build/ios-assets/game | head
-          ls build/ios-unsigned/_deps | head
-          ls build/ios-unsigned/_deps/sdl2-src | head -5
-          ls build/ios-unsigned/_deps/sdl2_mixer-src | head -5
+          ls build/ios-assets/game | head || true
+          ls build/ios-unsigned/_deps | head || true
+          ls build/ios-unsigned/_deps/sdl2-src | head -5 || true
+          ls build/ios-unsigned/_deps/sdl2_mixer-src | head -5 || true
           if command -v ninja >/dev/null; then GEN=Ninja; else GEN="Unix Makefiles"; fi
           echo "generator=$GEN"
           cmake -S . -B build/sim-game -G "$GEN" \
