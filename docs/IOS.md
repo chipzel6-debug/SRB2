@@ -12,15 +12,18 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
 - The iOS build must run on macOS with Xcode and the iOS SDK. An unsigned IPA
   is produced by `scripts/ios/build_ipa.sh`; a signed IPA can be produced when
   Apple signing credentials are available.
-- **The Xcode iOS build and IPA packaging work in CI.** The latest GitHub
-  Actions run
-  [52245846340](https://github.com/chipzel6-debug/SRB2/actions/runs/52245846340)
-  (commit `dc3530980`) completed successfully at 2026-12-28T07:32:56Z. Its
-  downloaded `SRB2-iOS-unsigned-ipa` artifact (id `18031440931`, 175,983,720
-  bytes, created 2026-12-28T07:32:44Z) holds `SRB2-iOS-unsigned.ipa` with the
+- **The Xcode iOS build and IPA packaging work in CI.** The verified IPA
+  build, GitHub Actions run
+  [52267971792](https://github.com/chipzel6-debug/SRB2/actions/runs/52267971792)
+  (commit `a7af0a237`) completed successfully at 2026-12-28T10:05:02Z. Its
+  downloaded `SRB2-iOS-unsigned-ipa` artifact (id `18039918545`, 175,984,265
+  bytes, created 2026-12-28T10:04:56Z) holds `SRB2-iOS-unsigned.ipa` with the
   arm64 app, the game data, the compiled app icon and launch screen, and the
-  iOS screen-fit fix (patched SDL2 2.32.10 plus the UIKit view-size helper).
+  full-screen software frame fix (960x600 logical frame stretched to the
+  display, patched SDL2 2.32.10, and the UIKit view-size helper).
   Earlier successful runs
+  [52245846340](https://github.com/chipzel6-debug/SRB2/actions/runs/52245846340)
+  (commit `dc3530980`),
   [52232656032](https://github.com/chipzel6-debug/SRB2/actions/runs/52232656032)
   (commit `48a047d98`),
   [52229721343](https://github.com/chipzel6-debug/SRB2/actions/runs/52229721343)
@@ -42,30 +45,29 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   resolution that did not fill the screen; run 52207814814 changed the logical
   resolution to 1040x480 on iPhone 13, but the user reported that the game
   content still appeared in the top-left corner of the screen.
-- The user reported that the earlier IPA from run 52199763411 worked on an
-  iPhone 13 after re-signing, except that the screen did not fill the display.
-  After run 52207814814, the user reported that the game screen was still in
-  the top-left corner of the iPhone. After run 52232656032, the user reported
-  that the screen was gone and too high. The likely cause is SDL2 2.32.10's
-  UIKit code: it chooses the view frame and display orientation from
-  `UIApplication.statusBarOrientation`, which is a no-op returning
-  `UIInterfaceOrientationUnknown` on iOS 27. An unknown orientation could make
-  SDL swap a correct landscape view into a portrait frame. In run 52232656032
-  the helper also changed the UIWindow frame and asked for geometry updates
-  while SDL set view frames, and the Metal viewport could keep a stale size
-  after the drawable changed. The fix in commit `dc3530980` follows the
-  UIWindow bounds as-is on iOS 13+ (patched SDL2 2.32.10 in
-  `cmake/ios/patches/sdl2-uikit-orientation.patch`), sends SIZE_CHANGED on
-  every view layout even when the point size is unchanged, and rechecks the
-  real Metal drawable size before each frame so the logical viewport is
-  updated when the drawable changes. The helper in
-  `src/sdl/ios/i_ios_uikit.m` now only keeps the SDL view at the size of its
-  UIWindow; it does not resize the UIWindow or request orientation changes.
-  The new IPA from run 52245846340 includes these changes. It is unsigned and
-  has not been installed or run on a device yet. Signing, installation of this
-  build, the on-screen fit on a real iPhone, audio, touch input in game,
-  controllers, and online play on a device are not verified by the project;
-  see [Verification](#verification).
+- The user is on an iPhone 13 with iOS 26. They reported that the earlier IPA
+  from run 52199763411 worked after re-signing, except that the screen did not
+  fill the display, and that after run 52245846340 the game image was back in
+  the top-left area. A macOS simulator run of the real game (run
+  [52263998496](https://github.com/chipzel6-debug/SRB2/actions/runs/52263998496),
+  iPhone 13 with iOS 26.5) showed the cause: SDL and the touch overlay filled
+  the display, but SRB2 draws its 320x200 base UI and intro art at an integer
+  scale (`vid.dup`) centered in the framebuffer. At 1040x480 that scale is 2,
+  so the base screen was only 640x400 in the center of the framebuffer and the
+  intro picture sat in the top-left of that smaller area with black around it.
+  Commit `a7af0a237` changes the iOS logical size to 960x600 (exactly 3x the
+  320x200 base screen) so the base UI fills the framebuffer, stretches that
+  frame across the whole display in the present path, and draws the touch
+  overlay in a screen-aspect coordinate space so the controls stay round and
+  reach the screen edges. The earlier SDL2/UIKit changes from commit
+  `dc3530980` (patched SDL2 2.32.10 in
+  `cmake/ios/patches/sdl2-uikit-orientation.patch` and the UIKit view-size
+  helper in `src/sdl/ios/i_ios_uikit.m`) are kept. The new IPA from run
+  52267971792 includes all of these changes. It is unsigned and has not been
+  installed or run on a real device yet. Signing, installation, on-screen fit
+  on a real iPhone, audio, touch input in game, controllers, and online play
+  on a device are not verified by the project; see
+  [Verification](#verification).
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
   unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
   push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
@@ -215,11 +217,10 @@ size or opacity settings.
 - `src/sdl/ios/` contains the iOS platform layer:
   - `i_ios.c` returns the writable app container directory (Application
     Support, via `SDL_GetPrefPath`) and the read-only `.app` resource directory
-    (via `SDL_GetBasePath`). It also computes the game's logical screen size:
-    the height is 480 pixels, and the width follows the display aspect ratio
-    (clamped to 4:3 through 2.4:1), rounded to a multiple of 4 and clamped to
-    640 through 1280. For an iPhone 13 (844x390 points or 1170x2532 pixels in
-    landscape) this gives 1040x480.
+    (via `SDL_GetBasePath`). It also returns the game's logical frame size:
+    a fixed 960x600, exactly 3x the 320x200 base screen, so SRB2's integer
+    base UI scale fills the whole framebuffer. The iOS present path stretches
+    this frame to the display.
   - `i_ios_uikit.m` and `i_ios_uikit.h` provide
     `I_IOSFitWindowToDisplay(SDL_Window *)`. It installs a `setFrame:` hook on
     SDL's UIKit view class that keeps the view size equal to the bounds of the
@@ -247,19 +248,19 @@ size or opacity settings.
   `.app` bundle instead of searching the host filesystem.
 - `src/sdl/i_main.c` exports `SDL_main` for the UIKit entry point provided by
   SDL2main.
-- `src/sdl/i_video.c` uses a fullscreen high-DPI window and the logical screen
-  size from `I_IOSGetLogicalScreenSize()` (1040x480 on an iPhone 13, 640x480 on
-  a 4:3 iPad). Before commit `4864e289f`, the iOS code used `BASEVIDHEIGHT`
-  (200) as the screen height, so it rendered a 640x200, 3.2:1 game strip with
-  black bars above and below and did not fill the display. The renderer is now
-  sized to fill the screen, feeds SDL finger events to the touch overlay in the
-  same logical coordinates, and draws the overlay after each frame. On iOS it
-  also calls `I_IOSFitWindowToDisplay(window)` at graphics startup, on window
-  shown/resized/size-changed events, and when the app enters the foreground.
-  `Impl_IOSUpdateRendererOutput()` checks `SDL_GetRendererOutputSize()` before
-  each software frame; when the Metal drawable size differs from the last
-  seen size it calls `SDL_RenderSetLogicalSize(renderer, src_rect.w,
-  src_rect.h)` so the viewport follows the current drawable.
+- `src/sdl/i_video.c` uses a fullscreen high-DPI window and the logical frame
+  size from `I_IOSGetLogicalScreenSize()` (960x600, or 3x the 320x200 base
+  screen). Before commit `4864e289f`, the iOS code used `BASEVIDHEIGHT` (200)
+  as the screen height, so it rendered a 640x200, 3.2:1 game strip with black
+  bars above and below. `Impl_IOSPresentFrame()` now clears the output,
+  stretches the software frame to the full display size with
+  `SDL_RenderCopy()`, then draws the touch overlay after each frame. The touch
+  overlay and finger events use `Impl_IOSGetTouchSize()`: a logical size with
+  the output aspect ratio and height 600, so the controls stay round after the
+  frame stretch. When the output size changes, the next frame fills the new
+  size. On iOS it also calls `I_IOSFitWindowToDisplay(window)` at graphics
+  startup, on window shown/resized/size-changed events, and when the app
+  enters the foreground.
 - `src/g_input.c` adjusts the default iOS control bindings for the touch
   overlay: arrow keys for movement and turning, and Q/E for strafing. Fire
   stays on Right Ctrl.
@@ -332,19 +333,26 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   activate the Apple-only code paths. No warnings or errors were reported.
 - The tracked test `tests/ios/test_touch.c` was compiled on Linux with host
   SDL2 and the SRB2 input code, then exercised under SDL2's dummy video
-  driver: 206 checks passed. Coverage includes the logical screen size
-  (`I_IOSGetLogicalScreenSize()` gives 1040x480 for both 844x390 points and
-  1170x2532 pixels, 852x480 for 16:9, 640x480 for 4:3, and 852x480 as the
-  invalid-size fallback); D-pad hit testing and 8-direction state changes;
+  driver: 76 checks passed. Coverage includes the logical frame size
+  (`I_IOSGetLogicalScreenSize()` gives 960x600 for 844x390 points, 1170x2532
+  pixels, 16:9, 4:3, and the invalid-size fallback; 960x600 is an exact
+  multiple of 320x200); D-pad hit testing and 8-direction state changes;
   jump, spin, fire, strafe left/right, and start hit testing; key
   press/release events; repeated-finger and multi-touch handling (including
   forward + strafe left + fire at the same time); `I_TouchReset()` on focus
   loss with five held controls; the real iOS default bindings from
   `G_DefineDefaultControls()` (Right Ctrl = fire, Q/E = strafe, JOY1 buttons
   0/2 = jump/spin); and `I_TouchGetLayout()` checks that every drawn and hit
-  area stays on screen and that no two hit areas overlap at 1040x480,
-  640x480, and 852x480. Offscreen overlay renders at 1040x480 and 640x480 were
-  also inspected for the new FIRE and STRAFE buttons.
+  area stays on screen and that no two hit areas overlap at 960x600.
+  Offscreen overlay renders at 960x600 were also inspected for the FIRE and
+  STRAFE buttons.
+- The real iOS build was run in the iPhone 13 iOS 26.5 simulator (run
+  [52271133628](https://github.com/chipzel6-debug/SRB2/actions/runs/52271133628),
+  commit `1a41e2087`, Intel simulator). Four screenshots (`launch.png` to
+  `launch4.png`) show the intro frame across the full display width: the Earth,
+  satellite, Sonic, and the intro text span the whole screen, with no black
+  side bars, and the touch controls stay round at the screen edges. The
+  title screen, main menu, gameplay, and real hardware were not tested.
 
   To run the touch test from the repository root on Linux, install the SDL2
   development files (the `sdl2` pkg-config module) and run:
@@ -441,7 +449,29 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   `TARGET_DIRECTORY SRB2SDL2`, removes the unused loose icon copies, and makes
   the build script fail if either compiled resource is missing.
 
-Downloaded artifact (run 52245846340, commit `dc3530980`):
+Downloaded artifact (run 52267971792, commit `a7af0a237`):
+
+- The artifact zip (175,984,265 bytes, SHA-256
+  `c16699e2e86364fb2eb4cc6d81370b52b34c7e532941da4755ca2d50136c01ee`) passed
+  `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,092,545 bytes, SHA-256
+  `a5f1cabd8c6d5d7201427383f4bb2dfa46f82039e47b8dfbfe50712204b21c6c`). The
+  IPA passed `unzip -t` and has 401 entries (393 files and 8 directories,
+  196,175,229 bytes before compression). The arm64 executable is 6,339,992
+  bytes (SHA-256
+  `71bc6c359b680e29fb7805451fed6c018dbf1595166fe83da06df6f91d57d2ad`), 16,504
+  bytes larger than the binary from run 52245846340 because it includes the
+  full-screen present path and touch overlay sizing.
+- `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
+  `MinimumOSVersion` `15.0`, `DTSDKName` `iphoneos26.5`, `CFBundleIconName`
+  `AppIcon`, `UILaunchStoryboardName` `LaunchScreen`, `UIRequiresFullScreen`
+  true, landscape-only orientations for iPhone and iPad, `UIDeviceFamily` 1
+  and 2, and no `UIApplicationSceneManifest`. `Assets.car`, the app icons,
+  `LaunchScreen.storyboardc`, the `.pk3` files, `models.dat`, and the
+  `models/` tree are in the app root. `srb2.pk3` passed `unzip -t`. There is
+  no `_CodeSignature` directory and no embedded provisioning profile, so the
+  IPA is unsigned as expected.
+
+Previous downloaded artifact (run 52245846340, commit `dc3530980`):
 
 - The artifact zip (175,983,720 bytes, SHA-256
   `10de258a20aebd33d8c47fe265a47c8ee9449cdb89cff52f5a4c6bcc511587c8`) passed
@@ -509,8 +539,11 @@ reported that the game appeared in the top-left corner):
 - There is no `_CodeSignature` directory and no embedded provisioning profile,
   so the IPA is unsigned as expected.
 
-Not verified on device: the on-screen fit of run 52245846340 on an iPhone,
-code signing, installation, audio, touch controls in game, controllers, and
-online play. The user reported that the earlier IPA worked on an iPhone 13
-after re-signing, but the screen did not fill the display, then appeared in the
-top-left corner, and in run 52232656032 was gone and too high.
+Not verified on device: the on-screen fit of run 52267971792 on a physical
+iPhone, code signing, installation, audio, touch controls in game,
+controllers, and online play. The user reported that the earlier IPA worked
+on an iPhone 13 with iOS 26 after re-signing, but the screen did not fill the
+display, then appeared in the top-left area, and in run 52232656032 was gone
+and too high. The iPhone 13 iOS 26.5 simulator shows the new build fills the
+screen during the intro; the title screen, menus, and gameplay still need a
+check on hardware.

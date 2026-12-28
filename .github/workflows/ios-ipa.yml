@@ -10,8 +10,6 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
-      - "tests/ios/simrepro/**"
-      - ".github/workflows/ios-sim-layout.yml"
 
 permissions:
   contents: read
