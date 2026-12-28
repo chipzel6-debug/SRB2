@@ -83,6 +83,7 @@
 #include "../lua_hook.h"
 #include "sdlmain.h"
 #ifdef SRB2_IOS
+#include "ios/i_ios.h"
 #include "ios/i_touch.h"
 #endif
 #ifdef HWRENDER
@@ -126,37 +127,22 @@ static SDL_bool disable_mouse = SDL_FALSE;
 #ifdef SRB2_IOS
 // Logical resolution used on iOS. The height is fixed at 480 and the width
 // follows the display aspect ratio (4:3 iPad up to ~21:9 iPhones).
-static INT32 ios_width = BASEVIDWIDTH;
-static INT32 ios_height = BASEVIDHEIGHT;
+static INT32 ios_width = 640;
+static INT32 ios_height = 480;
 
 static void Impl_IOSUpdateNativeResolution(void)
 {
 	SDL_DisplayMode dm;
-	float aspect = 16.0f / 9.0f;
-	int w;
-	const int h = BASEVIDHEIGHT;
+	int display_width = 0;
+	int display_height = 0;
 
-	if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0)
+	if (SDL_GetCurrentDisplayMode(0, &dm) == 0)
 	{
-		float dw = (float)dm.w;
-		float dh = (float)dm.h;
-		aspect = (dw > dh) ? (dw / dh) : (dh / dw);
+		display_width = dm.w;
+		display_height = dm.h;
 	}
 
-	if (aspect < 4.0f / 3.0f)
-		aspect = 4.0f / 3.0f;
-	if (aspect > 2.4f)
-		aspect = 2.4f;
-
-	w = (int)((float)h * aspect + 0.5f);
-	w = (w + 3) & ~3; // keep the row size 4-byte aligned
-	if (w < 640)
-		w = 640;
-	if (w > 1280)
-		w = 1280;
-
-	ios_width = w;
-	ios_height = h;
+	I_IOSGetLogicalScreenSize(display_width, display_height, &ios_width, &ios_height);
 }
 #endif
 #define MOUSE_MENU false //(!disable_mouse && cv_usemouse.value && menuactive && !USE_FULLSCREEN)

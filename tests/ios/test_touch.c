@@ -2,6 +2,7 @@
 #include "d_event.h"
 #include "keys.h"
 #include "g_input.h"
+#include "ios/i_ios.h"
 #include "ios/i_touch.h"
 
 #include <stdio.h>
@@ -74,6 +75,31 @@ static void TestDefaultBindings(void)
 		"iOS default Jump uses JOY1 button 0 (touch A/JUMP)");
 	Check(gamecontroldefault[gcs_fps][GC_SPIN][1] == KEY_JOY1 + 2,
 		"iOS default Spin uses JOY1 button 2 (touch B/SPIN)");
+}
+
+/* Check the logical size chosen for real displays. This must match the
+ * display aspect ratio and use a 480-pixel height so the game fills the
+ * screen and the touch overlay uses the same coordinates as the frame. */
+static void TestScreenSizes(void)
+{
+	int w, h;
+
+	/* iPhone 13: 844x390 points (1170x2532 pixels) in landscape. */
+	I_IOSGetLogicalScreenSize(844, 390, &w, &h);
+	Check(w == 1040 && h == 480, "iPhone 13 (844x390 points) logical size is 1040x480");
+	Check(w / 320 >= 2 && h / 200 >= 2, "iPhone 13 logical size gives at least 2x UI scale");
+
+	I_IOSGetLogicalScreenSize(1170, 2532, &w, &h);
+	Check(w == 1040 && h == 480, "iPhone 13 (1170x2532 pixels) logical size is 1040x480");
+
+	I_IOSGetLogicalScreenSize(1920, 1080, &w, &h);
+	Check(w == 852 && h == 480, "16:9 display logical size is 852x480");
+
+	I_IOSGetLogicalScreenSize(1024, 768, &w, &h);
+	Check(w == 640 && h == 480, "4:3 display logical size is 640x480");
+
+	I_IOSGetLogicalScreenSize(0, 0, &w, &h);
+	Check(w == 852 && h == 480, "invalid display size falls back to 852x480");
 }
 
 typedef struct
@@ -394,6 +420,7 @@ int main(int argc, char **argv)
 	}
 
 	printf("Logical size %dx%d\n", w, h);
+	TestScreenSizes();
 	TestDefaultBindings();
 
 	TestInput(w, h, 1);

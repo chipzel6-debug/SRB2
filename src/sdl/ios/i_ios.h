@@ -13,7 +13,7 @@
 // GNU General Public License for more details.
 //-----------------------------------------------------------------------------
 /// \file
-/// \brief iOS filesystem helpers (home directory and read-only app resources).
+/// \brief iOS platform helpers (filesystem paths and logical screen size).
 
 #ifndef I_IOS_H
 #define I_IOS_H
@@ -33,6 +33,14 @@ const char *I_IOSGetHomeDir(void);
   * Do not free the returned string.
   */
 const char *I_IOSGetResourcesDir(void);
+
+/** Computes the game's logical screen size for a display.
+  * The height is fixed at 480 pixels and the width follows the display aspect
+  * ratio (clamped to 4:3 through 2.4:1) and is rounded to a multiple of 4.
+  * A missing or invalid display size uses a 16:9 aspect ratio. Either output
+  * pointer may be NULL.
+  */
+void I_IOSGetLogicalScreenSize(int display_width, int display_height, int *width, int *height);
 
 #ifdef __cplusplus
 }

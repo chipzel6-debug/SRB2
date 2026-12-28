@@ -13,7 +13,7 @@
 // GNU General Public License for more details.
 //-----------------------------------------------------------------------------
 /// \file
-/// \brief iOS filesystem helpers (home directory and read-only app resources).
+/// \brief iOS platform helpers (filesystem paths and logical screen size).
 
 #include "SDL.h"
 #include "i_ios.h"
@@ -97,4 +97,37 @@ const char *I_IOSGetResourcesDir(void)
 	}
 
 	return (ios_resourcesdir[0] != '\0') ? ios_resourcesdir : NULL;
+}
+
+void I_IOSGetLogicalScreenSize(int display_width, int display_height, int *width, int *height)
+{
+	// 480p keeps the 320x200 UI at 2x scale and gives widescreen displays
+	// enough width to show the full view without letterboxing.
+	const int target_height = 480;
+	float aspect = 16.0f / 9.0f;
+	int w;
+
+	if (display_width > 0 && display_height > 0)
+	{
+		float dw = (float)display_width;
+		float dh = (float)display_height;
+		aspect = (dw > dh) ? (dw / dh) : (dh / dw);
+	}
+
+	if (aspect < 4.0f / 3.0f)
+		aspect = 4.0f / 3.0f;
+	if (aspect > 2.4f)
+		aspect = 2.4f;
+
+	w = (int)((float)target_height * aspect + 0.5f);
+	w = (w + 2) & ~3; // nearest multiple of 4, to keep rows 4-byte aligned
+	if (w < 640)
+		w = 640;
+	if (w > 1280)
+		w = 1280;
+
+	if (width != NULL)
+		*width = w;
+	if (height != NULL)
+		*height = target_height;
 }
