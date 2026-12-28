@@ -37,11 +37,11 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/ios-unsigned/_deps
-          key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
+          key: ios-deps-macOS-X64-v1
 
       - name: Configure
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: |
           set -o pipefail
           mkdir -p build/simrepro-logs
@@ -52,13 +52,18 @@ jobs:
             ls build/ios-unsigned/_deps/sdl2-src/CMakeLists.txt || true
           } 2>&1 | tee build/simrepro-logs/cache.log
           cp src/sdl/ios/LaunchScreen.storyboard tests/ios/simrepro/LaunchScreen.storyboard
-          python3 tests/ios/simrepro/run_to.py 180 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
+          python3 tests/ios/simrepro/run_to.py 300 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DSIM_SDL2_SRC="$PWD/build/ios-unsigned/_deps/sdl2-src" 2>&1 | tee build/simrepro-logs/configure.log
+            -DSIM_SDL2_SRC="$PWD/build/ios-unsigned/_deps/sdl2-src" \
+            -DSIM_SDL2_PATCH="$PWD/cmake/ios/patches/sdl2-uikit-orientation.patch" \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY= \
+            2>&1 | tee build/simrepro-logs/configure.log
 
       - name: Build
         continue-on-error: true
@@ -69,7 +74,7 @@ jobs:
 
       - name: Run in simulator and capture
         continue-on-error: true
-        timeout-minutes: 7
+        timeout-minutes: 12
         run: |
           set -e -x
           mkdir -p build/simrepro/out build/simrepro-logs
@@ -92,7 +97,7 @@ jobs:
           )
           echo "device=$DEVICE" | tee build/simrepro-logs/device.log
           python3 tests/ios/simrepro/run_to.py 60 xcrun simctl boot "$DEVICE" 2>&1 | tee -a build/simrepro-logs/run.log || true
-          python3 tests/ios/simrepro/run_to.py 180 xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee -a build/simrepro-logs/run.log
+          python3 tests/ios/simrepro/run_to.py 420 xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee -a build/simrepro-logs/run.log
           APP=$(find build/simrepro -type d -name 'simrepro.app' | head -1)
           echo "app=$APP" | tee -a build/simrepro-logs/run.log
           test -n "$APP"
