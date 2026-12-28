@@ -41,7 +41,7 @@ jobs:
 
       - name: Configure
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 22
         run: |
           set -o pipefail
           mkdir -p build/simrepro-logs
@@ -52,7 +52,7 @@ jobs:
             ls build/ios-unsigned/_deps/sdl2-src/CMakeLists.txt || true
           } 2>&1 | tee build/simrepro-logs/cache.log
           cp src/sdl/ios/LaunchScreen.storyboard tests/ios/simrepro/LaunchScreen.storyboard
-          python3 tests/ios/simrepro/run_to.py 300 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
+          python3 tests/ios/simrepro/run_to.py 1200 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
@@ -67,10 +67,10 @@ jobs:
 
       - name: Build
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: |
           set -o pipefail
-          python3 tests/ios/simrepro/run_to.py 600 cmake --build build/simrepro --config Release -- -CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/simrepro-logs/build.log
+          python3 tests/ios/simrepro/run_to.py 900 cmake --build build/simrepro --config Release -- -CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/simrepro-logs/build.log
 
       - name: Run in simulator and capture
         continue-on-error: true
@@ -87,11 +87,11 @@ jobs:
               if 'iOS' not in runtime:
                   continue
               for device in devices:
-                  if device.get('isAvailable') and device.get('name', '').startswith('iPhone'):
+                  if device.get('isAvailable') and device.get('name') == 'iPhone 17':
                       candidates.append((runtime, device['name'], device['udid']))
           candidates.sort()
           if not candidates:
-              raise SystemExit('no available iPhone simulator')
+              raise SystemExit('no available iPhone 17 simulator')
           print(candidates[-1][2])
           PY
           )
