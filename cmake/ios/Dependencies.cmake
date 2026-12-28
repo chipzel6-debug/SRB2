@@ -132,9 +132,6 @@ if(NOT sdl2_POPULATED)
 endif()
 
 set(SRB2_SDL2_ORIENTATION_PATCH "${CMAKE_CURRENT_LIST_DIR}/patches/sdl2-uikit-orientation.patch")
-if(NOT EXISTS "${sdl2_SOURCE_DIR}/.git")
-	message(FATAL_ERROR "SDL2 source is not a git checkout, cannot apply ${SRB2_SDL2_ORIENTATION_PATCH}")
-endif()
 execute_process(
 	COMMAND git apply --reverse --check "${SRB2_SDL2_ORIENTATION_PATCH}"
 	WORKING_DIRECTORY "${sdl2_SOURCE_DIR}"

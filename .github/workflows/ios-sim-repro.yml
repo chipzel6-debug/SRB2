@@ -34,6 +34,7 @@ jobs:
           } 2>&1 | tee build/simrepro-logs/toolchain.log
 
       - name: Restore SDL2 source from the iOS build cache
+        id: cache
         uses: actions/cache/restore@v4
         with:
           path: build/ios-unsigned/_deps
@@ -41,12 +42,18 @@ jobs:
 
       - name: Configure
         continue-on-error: true
+        timeout-minutes: 6
         run: |
           set -o pipefail
           mkdir -p build/simrepro-logs
+          {
+            echo "cache-hit=${{ steps.cache.outputs.cache-hit }}"
+            command -v perl || echo "perl missing"
+            ls -la build/ios-unsigned/_deps || true
+            ls build/ios-unsigned/_deps/sdl2-src/CMakeLists.txt || true
+          } 2>&1 | tee build/simrepro-logs/cache.log
           cp src/sdl/ios/LaunchScreen.storyboard tests/ios/simrepro/LaunchScreen.storyboard
-          ls build/ios-unsigned/_deps | tee build/simrepro-logs/cache.log
-          perl -e 'alarm shift; exec @ARGV' 180 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
+          python3 tests/ios/simrepro/run_to.py 180 cmake -S tests/ios/simrepro -B build/simrepro -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
@@ -56,12 +63,14 @@ jobs:
 
       - name: Build
         continue-on-error: true
+        timeout-minutes: 12
         run: |
           set -o pipefail
-          perl -e 'alarm shift; exec @ARGV' 600 cmake --build build/simrepro --config Release -- -CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/simrepro-logs/build.log
+          python3 tests/ios/simrepro/run_to.py 600 cmake --build build/simrepro --config Release -- -CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/simrepro-logs/build.log
 
       - name: Run in simulator and capture
         continue-on-error: true
+        timeout-minutes: 7
         run: |
           set -e -x
           mkdir -p build/simrepro/out build/simrepro-logs
@@ -83,11 +92,11 @@ jobs:
           PY
           )
           echo "device=$DEVICE" | tee build/simrepro-logs/device.log
-          xcrun simctl boot "$DEVICE" 2>&1 | tee -a build/simrepro-logs/run.log || true
-          xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee -a build/simrepro-logs/run.log
-          APP=$(find build/simrepro -type d -name 'simrepro.app' -path '*iphonesimulator*' | head -1)
+          python3 tests/ios/simrepro/run_to.py 60 xcrun simctl boot "$DEVICE" 2>&1 | tee -a build/simrepro-logs/run.log || true
+          python3 tests/ios/simrepro/run_to.py 180 xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee -a build/simrepro-logs/run.log
+          APP=$(find build/simrepro -type d -name 'simrepro.app' | head -1)
           echo "app=$APP" | tee -a build/simrepro-logs/run.log
-          find "$APP" -maxdepth 2 -print 2>&1 | tee -a build/simrepro-logs/run.log | head -40
+          test -n "$APP"
           xcrun simctl install "$DEVICE" "$APP" 2>&1 | tee -a build/simrepro-logs/run.log
           xcrun simctl launch "$DEVICE" org.srb2.simrepro 2>&1 | tee -a build/simrepro-logs/run.log
           sleep 10
@@ -95,7 +104,7 @@ jobs:
           DATA=$(xcrun simctl get_app_container "$DEVICE" org.srb2.simrepro data)
           echo "data=$DATA" | tee -a build/simrepro-logs/run.log
           cp "$DATA/Documents/diag.txt" build/simrepro/out/ 2>&1 | tee -a build/simrepro-logs/run.log || echo "no diag.txt" | tee -a build/simrepro-logs/run.log
-          xcrun simctl spawn "$DEVICE" log show --last 3m --style compact --predicate 'process == "simrepro"' > build/simrepro/out/app.log 2>&1 || true
+          python3 tests/ios/simrepro/run_to.py 30 xcrun simctl spawn "$DEVICE" log show --last 3m --style compact --predicate 'process == "simrepro"' > build/simrepro/out/app.log 2>&1 || true
           xcrun simctl terminate "$DEVICE" org.srb2.simrepro 2>&1 | tee -a build/simrepro-logs/run.log || true
 
       - name: Upload simulator results
