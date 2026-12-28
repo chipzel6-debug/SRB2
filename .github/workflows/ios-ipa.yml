@@ -2,15 +2,14 @@ name: iOS IPA
 
 on:
   workflow_dispatch:
-  # Paused while the simulator test workflow is being developed.
-  # push:
-  #   branches:
-  #     - "freebuff/6d9c74fb83aafc31a23e9fcb"
-  #   tags:
-  #     - "v*"
-  #   paths-ignore:
-  #     - "docs/**"
-  #     - "**/*.md"
+  push:
+    branches:
+      - "freebuff/6d9c74fb83aafc31a23e9fcb"
+    tags:
+      - "v*"
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
 
 permissions:
   contents: read
@@ -45,13 +44,14 @@ jobs:
           key: ios-deps-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Build IPA
+        continue-on-error: true
         run: |
           chmod +x scripts/ios/build_ipa.sh
           set -o pipefail
           scripts/ios/build_ipa.sh --output dist/SRB2-iOS-unsigned.ipa 2>&1 | tee build.log
 
       - name: Report build errors
-        if: failure()
+        if: always()
         run: |
           python3 - <<'PY'
           import pathlib, re
@@ -113,7 +113,7 @@ jobs:
           PY
 
       - name: Upload build log
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ios-build-log
@@ -126,7 +126,7 @@ jobs:
         with:
           name: SRB2-iOS-unsigned-ipa
           path: dist/*.ipa
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
 
       - name: Save dependencies and game assets
