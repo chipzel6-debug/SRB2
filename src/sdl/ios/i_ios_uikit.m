@@ -14,24 +14,60 @@
 //-----------------------------------------------------------------------------
 /// \file
 /// \brief iOS UIKit window fitting helper.
+///
+/// UIKit owns the UIWindow frame and its orientation. This helper never
+/// changes the UIWindow frame and never asks for orientation changes. It only
+/// makes sure the SDL view uses the size of the UIWindow that holds it.
 
 #import <UIKit/UIKit.h>
-#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
 #include "SDL.h"
 #include "SDL_syswm.h"
 #include "i_ios_uikit.h"
 
-static CGRect I_IOSLandscapeRect(CGRect rect)
+static void (*I_IOSOriginalSetFrame)(id, SEL, CGRect) = NULL;
+
+/* SDL sets the view frame from its own idea of the window size. That idea can
+ * be stale while UIKit rotates the window. Keep the size equal to the bounds
+ * of the window that owns the view. Keep the origin so that SDL's on-screen
+ * keyboard offset still works. */
+static void I_IOSSetViewFrame(id self, SEL _cmd, CGRect frame)
 {
-	if (rect.size.width < rect.size.height)
+	UIView *view = (UIView *)self;
+	UIWindow *window = view.window;
+
+	if (window != nil)
 	{
-		CGFloat width = rect.size.width;
-		rect.size.width = rect.size.height;
-		rect.size.height = width;
+		CGSize size = window.bounds.size;
+
+		if (size.width > 0.0 && size.height > 0.0)
+			frame.size = size;
 	}
-	return rect;
+
+	I_IOSOriginalSetFrame(self, _cmd, frame);
+}
+
+static void I_IOSInstallViewFrameHook(void)
+{
+	static BOOL installed = NO;
+	Class viewClass;
+	Method method;
+
+	if (installed)
+		return;
+	installed = YES;
+
+	viewClass = objc_getClass("SDL_uikitview");
+	if (viewClass == Nil)
+		return;
+
+	method = class_getInstanceMethod([UIView class], @selector(setFrame:));
+	if (method == NULL)
+		return;
+
+	I_IOSOriginalSetFrame = (void (*)(id, SEL, CGRect))method_getImplementation(method);
+	class_addMethod(viewClass, @selector(setFrame:), (IMP)I_IOSSetViewFrame, method_getTypeEncoding(method));
 }
 
 void I_IOSFitWindowToDisplay(SDL_Window *sdlwindow)
@@ -40,10 +76,10 @@ void I_IOSFitWindowToDisplay(SDL_Window *sdlwindow)
 	{
 		SDL_SysWMinfo info;
 		UIWindow *uiwindow;
-		UIWindowScene *scene = nil;
 		UIView *root;
 		CGRect windowBounds;
-		CGRect target;
+
+		I_IOSInstallViewFrameHook();
 
 		if (sdlwindow == NULL)
 			return;
@@ -60,90 +96,14 @@ void I_IOSFitWindowToDisplay(SDL_Window *sdlwindow)
 		if (windowBounds.size.width <= 0.0 || windowBounds.size.height <= 0.0)
 			return;
 
-		if (@available(iOS 13.0, *))
-			scene = uiwindow.windowScene;
-
-		target = windowBounds;
-		if (target.size.width < target.size.height)
-		{
-			/* SRB2 is landscape-only. If UIKit has left the window in a
-			 * portrait shape, use the display's landscape size instead. */
-			CGRect displayBounds = CGRectZero;
-
-			if (@available(iOS 16.0, *))
-			{
-				if (scene != nil)
-				{
-					if (@available(iOS 26.0, *))
-						displayBounds = scene.effectiveGeometry.coordinateSpace.bounds;
-					else
-						displayBounds = scene.coordinateSpace.bounds;
-					if (!UIInterfaceOrientationIsLandscape(scene.effectiveGeometry.interfaceOrientation))
-					{
-						UIWindowSceneGeometryPreferencesIOS *preferences =
-							[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:UIInterfaceOrientationMaskLandscape];
-						[scene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
-					}
-				}
-			}
-			else if (scene != nil)
-			{
-				displayBounds = scene.coordinateSpace.bounds;
-			}
-
-			if (displayBounds.size.width <= 0.0 || displayBounds.size.height <= 0.0)
-			{
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-				displayBounds = [UIScreen mainScreen].bounds;
-#pragma clang diagnostic pop
-			}
-
-			target = I_IOSLandscapeRect(displayBounds);
-
-			/* A full-screen window without a window scene can be resized
-			 * directly. */
-			if (scene == nil)
-			{
-				CGRect frame = uiwindow.frame;
-				frame.origin = CGPointZero;
-				frame.size = target.size;
-				uiwindow.frame = frame;
-				[uiwindow layoutIfNeeded];
-			}
-		}
-
 		root = uiwindow.rootViewController.view;
-		if (root != nil)
+		if (root != nil && !CGSizeEqualToSize(root.bounds.size, windowBounds.size))
 		{
-			CGRect rootTarget = uiwindow.bounds;
-
-			if (rootTarget.size.width < rootTarget.size.height &&
-				target.size.width > target.size.height)
-				rootTarget = target;
-
-			if (!CGRectEqualToRect(root.frame, rootTarget))
-			{
-				root.frame = rootTarget;
-				[root setNeedsLayout];
-				[root layoutIfNeeded];
-			}
-
-			/* Make the SDL rendering view (Metal or OpenGL ES) fill the root
-			 * view so its drawable is updated to the full screen size. */
-			for (UIView *subview in root.subviews)
-			{
-				if (subview.tag == SDL_METALVIEW_TAG ||
-					[[NSString stringWithUTF8String:object_getClassName(subview)] hasPrefix:@"SDL_uikit"])
-				{
-					if (!CGRectEqualToRect(subview.frame, root.bounds))
-					{
-						subview.frame = root.bounds;
-						[subview setNeedsLayout];
-						[subview layoutIfNeeded];
-					}
-				}
-			}
+			CGRect frame = root.frame;
+			frame.size = windowBounds.size;
+			root.frame = frame;
+			[root setNeedsLayout];
+			[root layoutIfNeeded];
 		}
 
 		[uiwindow setNeedsLayout];

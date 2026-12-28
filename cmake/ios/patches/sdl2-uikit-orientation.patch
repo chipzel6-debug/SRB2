@@ -98,10 +98,10 @@ index 4d3b81a..5986b8b 100644
  
  void UIKit_SuspendScreenSaver(_THIS);
 diff --git a/src/video/uikit/SDL_uikitvideo.m b/src/video/uikit/SDL_uikitvideo.m
-index f7aa3fd..5687bf1 100644
+index f7aa3fd..04112f8 100644
 --- a/src/video/uikit/SDL_uikitvideo.m
 +++ b/src/video/uikit/SDL_uikitvideo.m
-@@ -219,24 +219,121 @@ CGRect UIKit_ComputeViewFrame(SDL_Window *window, UIScreen *screen)
+@@ -219,24 +219,101 @@ CGRect UIKit_ComputeViewFrame(SDL_Window *window, UIScreen *screen)
       * This is a workaround until a better solution can be found.
       * https://bugzilla.libsdl.org/show_bug.cgi?id=3505
       * https://bugzilla.libsdl.org/show_bug.cgi?id=3465
@@ -122,8 +122,8 @@ index f7aa3fd..5687bf1 100644
 +     * On iOS 13 and newer the window bounds match the interface orientation.
 +     * Do not swap them there: the interface orientation can be unknown while
 +     * launching, and statusBarOrientation is a no-op on iOS 27. Swapping a
-+     * correct landscape window on an unknown orientation gives a portrait
-+     * view and draws the game in the top-left corner of the screen. */
++     * landscape window ahead of UIKit's pending rotation gives a portrait
++     * view or a zero-sized drawable. */
 +    if (!UIKit_IsSystemVersionAtLeast(13.0)) {
 +        orient = UIKit_GetInterfaceOrientation();
 +        landscape = UIInterfaceOrientationIsLandscape(orient) ||
@@ -133,26 +133,6 @@ index f7aa3fd..5687bf1 100644
 +        /* The orientation flip doesn't make sense when the window is smaller
 +         * than the screen (iPad Split View, for example). */
 +        if (fullscreen && (landscape != (frame.size.width > frame.size.height))) {
-+            float height = frame.size.width;
-+            frame.size.width = frame.size.height;
-+            frame.size.height = height;
-+        }
-+    } else {
-+        /* The window bounds normally match the interface orientation on
-+         * iOS 13+, but a landscape-only window can be created before UIKit
-+         * has rotated it. Make sure such a window starts landscape-shaped.
-+         * Windows that support both orientations keep their bounds as-is,
-+         * even while the interface orientation is still unknown. */
-+        NSUInteger supported = UIKit_GetConfiguredOrientations();
-+        BOOL supportsLandscape;
-+        BOOL supportsPortrait;
-+
-+        if (supported == 0) {
-+            supported = UIKit_GetSupportedOrientations(window);
-+        }
-+        supportsLandscape = (supported & UIInterfaceOrientationMaskLandscape) != 0;
-+        supportsPortrait = (supported & (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskPortraitUpsideDown)) != 0;
-+        if (supportsLandscape && !supportsPortrait && frame.size.width < frame.size.height) {
 +            float height = frame.size.width;
 +            frame.size.width = frame.size.height;
 +            frame.size.height = height;
@@ -234,4 +214,24 @@ index f7aa3fd..5687bf1 100644
 +
  void UIKit_ForceUpdateHomeIndicator(void)
  {
+ #if !TARGET_OS_TV
+diff --git a/src/video/uikit/SDL_uikitviewcontroller.m b/src/video/uikit/SDL_uikitviewcontroller.m
+index dee4b19..077904d 100644
+--- a/src/video/uikit/SDL_uikitviewcontroller.m
++++ b/src/video/uikit/SDL_uikitviewcontroller.m
+@@ -229,7 +229,14 @@ SDL_HideHomeIndicatorHintChanged(void *userdata, const char *name, const char *o
+     int w = (int) size.width;
+     int h = (int) size.height;
+ 
+-    SDL_SendWindowEvent(window, SDL_WINDOWEVENT_RESIZED, w, h);
++    if (w != window->w || h != window->h) {
++        SDL_SendWindowEvent(window, SDL_WINDOWEVENT_RESIZED, w, h);
++    } else {
++        /* The drawable may have changed (rotation, screen scale or a Metal
++         * layer resize) while the point size stayed the same. Send
++         * SIZE_CHANGED so the renderer recomputes its logical viewport. */
++        SDL_SendWindowEvent(window, SDL_WINDOWEVENT_SIZE_CHANGED, w, h);
++    }
+ }
+ 
  #if !TARGET_OS_TV

@@ -1289,6 +1289,33 @@ void I_OsPolling(void)
 	if (mod & KMOD_CAPS) capslock = true;
 }
 
+#ifdef SRB2_IOS
+static int ios_last_output_w = 0;
+static int ios_last_output_h = 0;
+
+/* The Metal drawable can change size (rotation, layout or scale change)
+ * without SDL sending a matching window resize event. Check the real output
+ * size and update the logical viewport when it changed. */
+static void Impl_IOSUpdateRendererOutput(int logical_w, int logical_h)
+{
+	int out_w = 0;
+	int out_h = 0;
+
+	if (renderer == NULL || rendermode != render_soft || logical_w <= 0 || logical_h <= 0)
+		return;
+
+	if (SDL_GetRendererOutputSize(renderer, &out_w, &out_h) != 0 || out_w <= 0 || out_h <= 0)
+		return;
+
+	if (out_w == ios_last_output_w && out_h == ios_last_output_h)
+		return;
+
+	ios_last_output_w = out_w;
+	ios_last_output_h = out_h;
+	SDL_RenderSetLogicalSize(renderer, logical_w, logical_h);
+}
+#endif
+
 //
 // I_UpdateNoBlit
 //
@@ -1307,6 +1334,9 @@ void I_UpdateNoBlit(void)
 #endif
 		if (rendermode == render_soft)
 		{
+#ifdef SRB2_IOS
+			Impl_IOSUpdateRendererOutput(vid.width, vid.height);
+#endif
 			SDL_RenderCopy(renderer, texture, NULL, NULL);
 #ifdef SRB2_IOS
 			I_TouchRender(renderer, vid.width, vid.height);
@@ -1393,6 +1423,9 @@ void I_FinishUpdate(void)
 			SDL_UnlockSurface(vidSurface);
 		}
 
+#ifdef SRB2_IOS
+		Impl_IOSUpdateRendererOutput(src_rect.w, src_rect.h);
+#endif
 		SDL_RenderClear(renderer);
 		SDL_RenderCopy(renderer, texture, &src_rect, NULL);
 #ifdef SRB2_IOS

@@ -24,9 +24,9 @@
 extern "C" {
 #endif
 
-/** Makes the SDL window and its root view fill the display in landscape.
-  * SRB2 is landscape-only. Call this after the SDL window exists and when it
-  * is resized or shown.
+/** Keeps the SDL view at the size of its UIWindow. It does not resize the
+  * UIWindow or request orientation changes. Call this after the SDL window
+  * exists and when it is shown or resized.
   */
 void I_IOSFitWindowToDisplay(SDL_Window *window);
 
