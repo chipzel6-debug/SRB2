@@ -12,18 +12,23 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
 - The iOS build must run on macOS with Xcode and the iOS SDK. An unsigned IPA
   is produced by `scripts/ios/build_ipa.sh`; a signed IPA can be produced when
   Apple signing credentials are available.
-- **This workspace is a Linux machine without Xcode or the iOS SDK.** The IPA
-  has not been configured with Xcode, compiled for iOS, signed, installed, or
-  run on an iPhone or iPad here. The Linux host build, the iOS-only source
-  branches, and the touch overlay logic were checked separately; see
-  [Verification](#verification).
-- The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds an
-  unsigned IPA on a `macos-15-intel` runner. Start it from the Actions tab (or
-  push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact.
+- **The Xcode iOS build and IPA packaging work in CI.** GitHub Actions run
+  [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
+  built `SonicRoboBlast2.app` for arm64 with Xcode 26.6 and the iOS 26.5 SDK,
+  packaged the unsigned IPA, and uploaded the `SRB2-iOS-unsigned-ipa` artifact
+  (166 MiB, 174,508,060 bytes).
+- The IPA is unsigned and has not been installed or run on an iPhone or iPad.
+  Signing, installation, audio, touch input in game, controllers, and online
+  play on a device are not verified yet; see [Verification](#verification).
+- The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
+  unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
+  push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
+  run page. Artifact downloads need a GitHub login.
 
 ## Requirements
 
-- macOS 13 or newer with Xcode 15 or newer and the iOS SDK installed.
+- macOS 13 or newer with Xcode 15 or newer and the iOS SDK installed. CI uses
+  Xcode 26.6 with the iOS 26.5 SDK on a `macos-26-intel` runner.
 - CMake 3.24 or newer.
 - Command line tools available on macOS: `xcodebuild`, `xcrun`, `zip`,
   `unzip`, `ditto`, `curl`, `plutil`, `shasum`.
@@ -53,8 +58,9 @@ The script:
 1. Downloads the official `SRB2-v2215-Full.zip` asset package (179 MB) from
    the SRB2 2.2.15 GitHub release and verifies its SHA-256 checksum.
 2. Configures CMake with the Xcode generator, the `iphoneos` SDK, and `arm64`.
-3. Builds `SonicRoboBlast2.app` with the game data, icons, launch screen, and
-   `Info.plist` embedded.
+3. Builds `SonicRoboBlast2.app` with the icons, launch screen, and
+   `Info.plist` embedded, then copies the game data into the app bundle with
+   the `SRB2_iOS_bundle_assets` helper target.
 4. Packages `Payload/SonicRoboBlast2.app` into
    `dist/SRB2-2.2.15-iOS-unsigned.ipa`.
 
@@ -127,9 +133,15 @@ size or opacity settings.
 ## Technical overview
 
 - `cmake/ios/Dependencies.cmake` builds zlib and the bundled APNG-patched
-  libpng as static libraries, fetches and builds SDL2 (with `SDL2main`) and
-  SDL2_mixer as static libraries, and creates the `ZLIB::ZLIB`, `PNG::PNG`,
-  `SDL2::SDL2`, `SDL2main`, and `SDL2_mixer::SDL2_mixer-static` targets.
+  libpng (including its ARM64 NEON sources) as static libraries, fetches and
+  builds SDL2 (with `SDL2main`) and SDL2_mixer as static libraries, and creates
+  the `ZLIB::ZLIB`, `PNG::PNG`, `SDL2::SDL2`, `SDL2main`, and
+  `SDL2_mixer::SDL2_mixer-static` targets. It sets `HAVE_UNISTD_H` for zlib.
+  `cmake/ios/compat/fp.h` provides a `<math.h>` shim because the iOS SDK has no
+  `<fp.h>` header. `src/sdl/CMakeLists.txt` links the required Apple
+  frameworks (UIKit, Foundation, CoreGraphics, QuartzCore, Metal, OpenGLES,
+  CoreAudio, AudioToolbox, AVFoundation, CoreMotion, GameController, CoreHaptics,
+  and others) to `SRB2SDL2`.
 - `CMakeLists.txt` adds the `SRB2_CONFIG_IOS` option (on by default when
   `CMAKE_SYSTEM_NAME` is `iOS`) and the `SRB2_CONFIG_USE_CURL` option. On iOS
   it enables the Objective-C language (needed by SDL2) and forces
@@ -161,8 +173,10 @@ size or opacity settings.
 - `src/g_input.c` adjusts the default iOS control bindings for the touch
   overlay: arrow keys for movement and turning, and Q/E for strafing. Fire
   stays on Right Ctrl.
-- `assets/CMakeLists.txt` embeds the `.pk3` files, docs, `models.dat`, and the
-  `models/` tree inside the app bundle.
+- `assets/CMakeLists.txt` checks that the game data exists and adds the
+  `SRB2_iOS_bundle_assets` target, which depends on `SRB2SDL2` and copies the
+  `.pk3` files, docs, `models.dat`, and the `models/` tree into the built
+  `.app` bundle.
 
 ## Saves, configuration, and add-ons
 
@@ -200,9 +214,9 @@ device-management tooling.
   the Files app yet.
 - **Touch controls are fixed.** There is no settings menu for overlay size,
   opacity, or button layout.
-- **Not yet verified on a real iPhone or iPad.** Compilation, signing,
-  installation, audio, touch input in game, MFi controller input, and
-  performance on device still need to be checked with Xcode or the CI workflow.
+- **Not yet verified on a real iPhone or iPad.** Signing, installation, audio,
+  touch input in game, MFi controller input, and performance on device still
+  need to be checked on hardware.
 
 ## Verification
 
@@ -258,7 +272,24 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   `bash -n` and `--help`, and `.github/workflows/ios-ipa.yml` was parsed as
   YAML.
 
-Not verified here: CMake's iOS/Xcode configuration, AppleClang compilation and
-linking (including SDL2, SDL2_mixer, and Objective-C sources), Xcode
-compilation of the asset catalog and launch storyboard, IPA packaging, code
-signing, installation, and running the app on iOS hardware or the simulator.
+Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
+
+- Workflow run [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
+  (commit `8b1632dd8`) completed successfully. CMake configured the Xcode
+  project, AppleClang compiled and linked the arm64 app for iOS 15.0+, and
+  `xcodebuild` reported `** BUILD SUCCEEDED **`.
+- The build script validated `Info.plist`, the executable, the `.pk3` files,
+  `models.dat`, and `models/PLAY` inside `SonicRoboBlast2.app`, then packaged
+  the IPA. The `Upload IPA` step succeeded and the GitHub API reports the
+  `SRB2-iOS-unsigned-ipa` artifact (id `18009485095`, 174,508,060 bytes,
+  created 2026-12-28T00:02:31Z, not expired).
+- Earlier CI runs found and fixed these build and packaging errors: zlib needed
+  `HAVE_UNISTD_H`; libpng needed the `fp.h` shim; four libpng ARM64 NEON
+  symbols were undefined until the three NEON C sources were added; and the
+  game data was not in the `.app` root until the post-build helper target was
+  added.
+
+The artifact contents were not downloaded and inspected here because artifact
+downloads need a GitHub login. Not verified: code signing, installation, and
+running the app on iOS hardware or the simulator; audio, touch controls in
+game, controllers, and online play on device.
