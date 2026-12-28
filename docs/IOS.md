@@ -13,20 +13,27 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   is produced by `scripts/ios/build_ipa.sh`; a signed IPA can be produced when
   Apple signing credentials are available.
 - **The Xcode iOS build and IPA packaging work in CI.** GitHub Actions run
+  [52199763411](https://github.com/chipzel6-debug/SRB2/actions/runs/52199763411)
+  (commit `3f7eacb2f`) completed successfully. Its downloaded
+  `SRB2-iOS-unsigned-ipa` artifact (id `18011809963`, 175,980,922 bytes, created
+  2026-12-28T01:27:12Z) holds `SRB2-iOS-unsigned.ipa` with the arm64 app, the
+  game data, the compiled app icon, and the compiled launch screen. Earlier
+  successful runs
   [52192562401](https://github.com/chipzel6-debug/SRB2/actions/runs/52192562401)
-  (commit `7661d0413`) completed successfully and its run page lists the
-  `SRB2-iOS-unsigned-ipa` artifact. The first successful run
+  (commit `7661d0413`) and
   [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
-  built `SonicRoboBlast2.app` for arm64 with Xcode 26.6 and the iOS 26.5 SDK,
-  packaged the unsigned IPA, and uploaded the artifact (166 MiB, 174,508,060
-  bytes, artifact id `18009485095`).
+  (commit `8b1632dd8`) built `SonicRoboBlast2.app` for arm64 with Xcode 26.6 and
+  the iOS 26.5 SDK and packaged the game data, but their IPA had no app icon or
+  launch screen.
 - The IPA is unsigned and has not been installed or run on an iPhone or iPad.
   Signing, installation, audio, touch input in game, controllers, and online
   play on a device are not verified yet; see [Verification](#verification).
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
   unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
   push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
-  run page. Artifact downloads need a GitHub login.
+  run page. Artifact downloads need a GitHub login; for this public repository,
+  the latest successful artifact for a branch can also be downloaded without a
+  login through [nightly.link](https://nightly.link).
 
 ## Requirements
 
@@ -63,7 +70,9 @@ The script:
 2. Configures CMake with the Xcode generator, the `iphoneos` SDK, and `arm64`.
 3. Builds `SonicRoboBlast2.app` with the icons, launch screen, and
    `Info.plist` embedded, then copies the game data into the app bundle with
-   the `SRB2_iOS_bundle_assets` helper target.
+   the `SRB2_iOS_bundle_assets` helper target. It stops with an error if
+   `Info.plist`, the executable, the game data, `Assets.car`, or
+   `LaunchScreen.storyboardc` is missing from the app bundle.
 4. Packages `Payload/SonicRoboBlast2.app` into
    `dist/SRB2-2.2.15-iOS-unsigned.ipa`.
 
@@ -163,6 +172,14 @@ size or opacity settings.
     SRB2 key events (`D_PostEvent`).
   - `Info.plist.in`, `LaunchScreen.storyboard`, and `Assets.xcassets` provide
     landscape-only iPhone/iPad metadata, a launch screen, and app icons.
+    `src/sdl/CMakeLists.txt` marks the storyboard and asset catalog as bundle
+    resources with `MACOSX_PACKAGE_LOCATION "Resources"`, set with
+    `TARGET_DIRECTORY SRB2SDL2`. CMake source file properties apply only in
+    the directory that creates the target, and `SRB2SDL2` is created in
+    `src/CMakeLists.txt`; without `TARGET_DIRECTORY` the files were not in
+    Xcode's Copy Bundle Resources phase. Xcode compiles them into
+    `LaunchScreen.storyboardc` and `Assets.car` (plus loose `AppIcon*.png`
+    files) inside the `.app` bundle.
 - `src/d_main.c` makes `D_Home()` return the writable app container on iOS and
   creates the `srb2` data directory on first launch.
 - `src/sdl/i_system.c` finds `srb2.pk3` and the other data files inside the
@@ -277,28 +294,59 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
 
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
-- Workflow run [52192562401](https://github.com/chipzel6-debug/SRB2/actions/runs/52192562401)
-  (commit `7661d0413`) completed successfully, and its run page lists the
-  `SRB2-iOS-unsigned-ipa` artifact. Before that, run
+- Workflow run [52199763411](https://github.com/chipzel6-debug/SRB2/actions/runs/52199763411)
+  (commit `3f7eacb2f`) completed successfully. Its `SRB2-iOS-unsigned-ipa`
+  artifact (id `18011809963`, 175,980,922 bytes, created
+  2026-12-28T01:27:12Z, not expired) was downloaded without a GitHub login
+  through nightly.link and inspected; see below. Before that, runs
+  [52192562401](https://github.com/chipzel6-debug/SRB2/actions/runs/52192562401)
+  (commit `7661d0413`) and
   [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
-  (commit `8b1632dd8`) completed successfully with its `Build IPA` and
-  `Upload IPA` steps. The earlier run
+  (commit `8b1632dd8`) also completed successfully and produced an IPA with the
+  game data, but without the app icon and launch screen. The earlier run
   [52184724675](https://github.com/chipzel6-debug/SRB2/actions/runs/52184724675)
   reached the end of `xcodebuild` with `** BUILD SUCCEEDED **`; that run shows
   AppleClang compiled and linked the arm64 app for iOS 15.0+, and only the
   missing game data check failed.
-- The build script validated `Info.plist`, the executable, the `.pk3` files,
-  and `models.dat` inside `SonicRoboBlast2.app`, and checked `models/PLAY`
-  with a warning if it is absent. It then packaged the IPA. The GitHub API
-  reports the `SRB2-iOS-unsigned-ipa` artifact (id `18009485095`, 174,508,060
-  bytes, created 2026-12-28T00:02:31Z, not expired).
+- The build script validates `Info.plist`, the executable, the `.pk3` files,
+  `models.dat`, `Assets.car`, and `LaunchScreen.storyboardc` inside
+  `SonicRoboBlast2.app`, and checks `models/PLAY` with a warning if it is
+  absent. It then packages the IPA.
 - Earlier CI runs found and fixed these build and packaging errors: zlib needed
   `HAVE_UNISTD_H`; libpng needed the `fp.h` shim; four libpng ARM64 NEON
-  symbols were undefined until the three NEON C sources were added; and the
-  game data was not in the `.app` root until the post-build helper target was
-  added.
+  symbols were undefined until the three NEON C sources were added; the game
+  data was not in the `.app` root until the post-build helper target was
+  added; and the first downloadable IPA (artifact `18009777889` from run
+  52192562401) had no `Assets.car` or `LaunchScreen.storyboardc` because the
+  `MACOSX_PACKAGE_LOCATION` source property was set outside the target's
+  directory scope. Commit `3f7eacb2f` fixes that with
+  `TARGET_DIRECTORY SRB2SDL2`, removes the unused loose icon copies, and makes
+  the build script fail if either compiled resource is missing.
 
-The artifact contents were not downloaded and inspected here because artifact
-downloads need a GitHub login. Not verified: code signing, installation, and
-running the app on iOS hardware or the simulator; audio, touch controls in
-game, controllers, and online play on device.
+Downloaded artifact (run 52199763411, commit `3f7eacb2f`):
+
+- The artifact zip (175,980,922 bytes, SHA-256
+  `2dd09d1e921a8aaf55de700e61bcc8c377f0d3f85be08ccfdff64103edf4caf8`) passed
+  `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,089,474 bytes, SHA-256
+  `19f6f7a9d0145a281e57803ffd8db8861279dfb1413c0f0c910ffec57c151216`). The
+  IPA passed `unzip -t` and has 401 entries, 393 of them files (196,157,173
+  bytes before compression).
+- `Payload/SonicRoboBlast2.app/SonicRoboBlast2` is a Mach-O 64-bit arm64
+  executable (6,321,936 bytes).
+- `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
+  `MinimumOSVersion` `15.0`, `DTSDKName` `iphoneos26.5`, `CFBundleIconName`
+  `AppIcon`, `UILaunchStoryboardName` `LaunchScreen`, landscape-only
+  orientations for iPhone and iPad (`UIDeviceFamily` 1 and 2), and
+  `CFBundleIcons`/`CFBundleIcons~ipad` entries.
+- The app icon and launch screen are compiled: `Assets.car` (1,442,296 bytes),
+  `AppIcon60x60@2x.png` (120x120), `AppIcon76x76@2x~ipad.png` (152x152), and
+  `LaunchScreen.storyboardc/` with its compiled nib files and `Info.plist`.
+- `srb2.pk3`, `zones.pk3`, `characters.pk3`, `music.pk3`, `models.dat`, the
+  documentation files, and the `models/` tree (`BOSS`, `ENMY`, `OBJE`, `PLAY`;
+  375 files) are in the app root. `unzip -t` on `srb2.pk3` passed.
+- There is no `_CodeSignature` directory and no embedded provisioning profile,
+  so the IPA is unsigned as expected.
+
+Not verified: code signing, installation, and running the app on iOS hardware
+or the simulator; audio, touch controls in game, controllers, and online play
+on device.
