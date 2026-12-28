@@ -275,14 +275,17 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
 - Workflow run [52188930578](https://github.com/chipzel6-debug/SRB2/actions/runs/52188930578)
-  (commit `8b1632dd8`) completed successfully. CMake configured the Xcode
-  project, AppleClang compiled and linked the arm64 app for iOS 15.0+, and
-  `xcodebuild` reported `** BUILD SUCCEEDED **`.
+  (commit `8b1632dd8`) completed successfully. Its `Build IPA` and
+  `Upload IPA` steps succeeded. The earlier run
+  [52184724675](https://github.com/chipzel6-debug/SRB2/actions/runs/52184724675)
+  reached the end of `xcodebuild` with `** BUILD SUCCEEDED **`; that run shows
+  AppleClang compiled and linked the arm64 app for iOS 15.0+, and only the
+  missing game data check failed.
 - The build script validated `Info.plist`, the executable, the `.pk3` files,
-  `models.dat`, and `models/PLAY` inside `SonicRoboBlast2.app`, then packaged
-  the IPA. The `Upload IPA` step succeeded and the GitHub API reports the
-  `SRB2-iOS-unsigned-ipa` artifact (id `18009485095`, 174,508,060 bytes,
-  created 2026-12-28T00:02:31Z, not expired).
+  and `models.dat` inside `SonicRoboBlast2.app`, and checked `models/PLAY`
+  with a warning if it is absent. It then packaged the IPA. The GitHub API
+  reports the `SRB2-iOS-unsigned-ipa` artifact (id `18009485095`, 174,508,060
+  bytes, created 2026-12-28T00:02:31Z, not expired).
 - Earlier CI runs found and fixed these build and packaging errors: zlib needed
   `HAVE_UNISTD_H`; libpng needed the `fp.h` shim; four libpng ARM64 NEON
   symbols were undefined until the three NEON C sources were added; and the

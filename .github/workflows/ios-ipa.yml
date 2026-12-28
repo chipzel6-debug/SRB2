@@ -77,19 +77,38 @@ jobs:
               seen.add((lo, hi))
               out.append(f"--- build.log around line {i + 1} ---")
               out.extend(lines[lo:hi])
-          # GitHub truncates one annotation at 4096 characters, so send the
+          # GitHub cuts one annotation at 4096 characters, so send the
           # error context and the tail of the log as separate annotations.
-          def emit(parts):
-              text = "\n".join(parts)
-              if len(text) > 3900:
-                  text = text[:3900] + "\n...[truncated]"
-              text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-              print("::error::" + text)
+          # The tail keeps the final lines, not the first lines of the tail.
+          def emit(parts, keep_end=False):
+              limit = 3800
+              encoded = [
+                  str(line).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  for line in parts
+              ]
+              total = sum(len(line) for line in encoded) + 3 * max(0, len(encoded) - 1)
+              if total <= limit:
+                  print("::error::" + "%0A".join(encoded))
+                  return
+              chosen = []
+              used = 0
+              ordered = list(reversed(encoded)) if keep_end else encoded
+              for line in ordered:
+                  extra = len(line) + (3 if chosen else 0)
+                  if used + extra > limit:
+                      break
+                  chosen.append(line)
+                  used += extra
+              if keep_end:
+                  chosen.reverse()
+                  print("::error::...[truncated]%0A" + "%0A".join(chosen))
+              else:
+                  print("::error::" + "%0A".join(chosen) + "%0A...[truncated]")
 
           tail = ["--- last 80 lines of build.log ---"] + lines[-80:]
           if out:
               emit(out)
-          emit(tail)
+          emit(tail, keep_end=True)
           PY
 
       - name: Upload build log
