@@ -64,7 +64,9 @@ jobs:
             local secs="$1"; shift
             perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
           }
-          RUNTIME=$(run_limit 30 xcrun simctl list runtimes -j | python3 -c '
+          RUNTIME=""
+          for attempt in 1 2 3 4; do
+            RUNTIME=$(run_limit 60 xcrun simctl list runtimes -j 2>/dev/null | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
           out = []
@@ -73,17 +75,26 @@ jobs:
                   out.append((rt.get("version", ""), rt.get("identifier")))
           out.sort()
           print(out[-1][1] if out else "")
-          ')
+          ' 2>/dev/null)
+            if [ -n "$RUNTIME" ]; then break; fi
+            echo "runtime list attempt $attempt empty, retrying"
+            sleep 5
+          done
+          if [ -z "$RUNTIME" ]; then RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-5; fi
           echo "runtime=$RUNTIME"
           DEVICE=""
           DEVTYPE=$(run_limit 30 xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-13)' | head -1 | tr -d ')')
           echo "devicetype=$DEVTYPE"
-          if [ -n "$DEVTYPE" ] && [ -n "$RUNTIME" ]; then
-            DEVICE=$(run_limit 60 xcrun simctl create "SimRepro iPhone 13" "$DEVTYPE" "$RUNTIME")
-            echo "created=$DEVICE"
-          fi
+          for attempt in 1 2 3; do
+            if [ -n "$DEVTYPE" ] && [ -n "$RUNTIME" ]; then
+              DEVICE=$(run_limit 60 xcrun simctl create "SimRepro iPhone 13" "$DEVTYPE" "$RUNTIME" 2>/dev/null || true)
+            fi
+            echo "create attempt $attempt device=$DEVICE"
+            if [ -n "$DEVICE" ]; then break; fi
+            sleep 5
+          done
           if [ -z "$DEVICE" ]; then
-            DEVICE=$(run_limit 30 xcrun simctl list devices available | grep -E "iPhone 17 \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+            DEVICE=$(run_limit 60 xcrun simctl list devices available | grep -E "iPhone (13|17) \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
             echo "fallback existing device=$DEVICE"
           fi
           echo "$DEVICE" > build/simout/udid.txt
@@ -193,7 +204,9 @@ jobs:
             local secs="$1"; shift
             perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
           }
-          RUNTIME=$(run_limit 30 xcrun simctl list runtimes -j | python3 -c '
+          RUNTIME=""
+          for attempt in 1 2 3 4; do
+            RUNTIME=$(run_limit 60 xcrun simctl list runtimes -j 2>/dev/null | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
           out = []
@@ -202,15 +215,25 @@ jobs:
                   out.append((rt.get("version", ""), rt.get("identifier")))
           out.sort()
           print(out[-1][1] if out else "")
-          ')
+          ' 2>/dev/null)
+            if [ -n "$RUNTIME" ]; then break; fi
+            echo "runtime list attempt $attempt empty, retrying"
+            sleep 5
+          done
+          if [ -z "$RUNTIME" ]; then RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-5; fi
           DEVICE=""
           DEVTYPE=$(run_limit 30 xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-13)' | head -1 | tr -d ')')
           echo "devicetype=$DEVTYPE runtime=$RUNTIME"
-          if [ -n "$DEVTYPE" ] && [ -n "$RUNTIME" ]; then
-            DEVICE=$(run_limit 60 xcrun simctl create "SimGame iPhone 13" "$DEVTYPE" "$RUNTIME")
-          fi
+          for attempt in 1 2 3; do
+            if [ -n "$DEVTYPE" ] && [ -n "$RUNTIME" ]; then
+              DEVICE=$(run_limit 60 xcrun simctl create "SimGame iPhone 13" "$DEVTYPE" "$RUNTIME" 2>/dev/null || true)
+            fi
+            echo "create attempt $attempt device=$DEVICE"
+            if [ -n "$DEVICE" ]; then break; fi
+            sleep 5
+          done
           if [ -z "$DEVICE" ]; then
-            DEVICE=$(run_limit 30 xcrun simctl list devices available | grep -E "iPhone 17 \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+            DEVICE=$(run_limit 60 xcrun simctl list devices available | grep -E "iPhone (13|17) \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
           fi
           echo "$DEVICE" > build/simgameout/udid.txt
           echo "device=$DEVICE"
