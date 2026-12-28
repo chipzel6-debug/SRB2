@@ -35,12 +35,31 @@ const char *I_IOSGetHomeDir(void);
 const char *I_IOSGetResourcesDir(void);
 
 /** Computes the game's logical screen size for a display.
-  * The height is fixed at 480 pixels and the width follows the display aspect
-  * ratio (clamped to 4:3 through 2.4:1) and is rounded to a multiple of 4.
-  * A missing or invalid display size uses a 16:9 aspect ratio. Either output
+  * iOS always uses 960x600, which is exactly 3x the 320x200 base screen, so
+  * the base UI and intro art fill the whole frame. The present path keeps the
+  * 16:10 frame aspect and centers the frame on the display. Either output
   * pointer may be NULL.
   */
 void I_IOSGetLogicalScreenSize(int display_width, int display_height, int *width, int *height);
+
+/** Fits a frame inside an output rectangle without stretching it.
+  * The result keeps the frame's aspect ratio and is centered. The output area
+  * that the frame does not cover stays black. Invalid sizes give a zero
+  * rectangle. Any output pointer may be NULL.
+  */
+void I_IOSGetPresentRect(int frame_width, int frame_height, int out_width, int out_height,
+	int *x, int *y, int *width, int *height);
+
+/** Returns the app's Documents directory (no trailing slash).
+  * The Files app and Finder show this folder, so users can copy add-ons into
+  * it. Returns NULL on failure. Do not free the returned string.
+  */
+const char *I_IOSGetDocumentsDir(void);
+
+/** Returns the shared add-ons folder, Documents/addons (no trailing slash).
+  * Returns NULL on failure. Do not free the returned string.
+  */
+const char *I_IOSGetAddonsDir(void);
 
 #ifdef __cplusplus
 }

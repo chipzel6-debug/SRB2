@@ -190,11 +190,12 @@ The touch overlay is always shown on iOS:
 - **Left stick** (bottom left): move the player relative to the camera
   (arrow up/down, Q/E strafe). The player faces the way they move and the
   camera does not turn by itself. In menus it sends arrow keys.
-- **Camera stick** (labelled **CAM**, right side, below the pause button): turn
-  the camera left/right (arrow keys) and tilt it up/down (Page Up/Page Down)
-  while pushed. Letting go up or down levels the view with a short Center View
-  (End) pulse; the horizontal direction stays where it was set. In menus it
-  sends arrow keys.
+- **Camera touch area** (invisible, right side, below the pause button): touch
+  and drag the empty screen area where the camera stick was shown before to
+  turn the camera left/right (arrow keys) and tilt it up/down (Page Up/Page
+  Down). Letting go up or down levels the view with a short Center View (End)
+  pulse; the horizontal direction stays where it was set. In menus it sends
+  arrow keys. No button is drawn for this area; the whole area still works.
 - **L / STRAFE and R / STRAFE** (above the left stick): strafe left and right
   (Q and E keys) during gameplay.
 - **A / JUMP**: jump in game, confirm in menus.
@@ -205,7 +206,7 @@ The touch overlay is always shown on iOS:
 
 The iOS port uses the Old Analog play style, named **Twin Stick** in the iOS
 Playstyle menu: the left stick moves relative to the camera and only the
-camera stick turns the camera. When this build first loads an older iOS
+camera touch area turns the camera. When this build first loads an older iOS
 `config.cfg` that uses Automatic (configanalog On and directionchar not
 Camera, where the camera turns with the player), it switches that config once
 to Twin Stick with the hidden saved `ios_twinstick` cvar. The Options -> Player
@@ -214,8 +215,8 @@ Automatic, and Twin Stick. A style the player picks later is kept.
 
 The touch controls send the normal default bindings: arrow keys for the left
 stick (up/down, plus left/right in menus), Q/E for left-stick strafing and the
-STRAFE buttons, arrow left/right and Page Up/Page Down for the camera stick,
-End for Center View, Joystick 1 buttons 0 and 2 for A/JUMP and B/SPIN, Right
+STRAFE buttons, arrow left/right and Page Up/Page Down for the camera touch
+area, End for Center View, Joystick 1 buttons 0 and 2 for A/JUMP and B/SPIN, Right
 Ctrl for C/FIRE, and Escape for Start. In gameplay without analog movement (2D
 levels, or the Strafe, Manual, and Automatic play styles) the left stick's
 left/right sends turn arrows instead of strafing, and the STRAFE buttons still
@@ -264,9 +265,14 @@ or opacity settings.
     Support, via `SDL_GetPrefPath`) and the read-only `.app` resource directory
     (via `SDL_GetBasePath`). It also returns the game's logical frame size:
     a fixed 960x600, exactly 3x the 320x200 base screen, so SRB2's integer
-    base UI scale fills the whole framebuffer. The iOS present path stretches
-    this frame to the display.
+    base UI scale fills the whole framebuffer. `I_IOSGetPresentRect()` fits
+    that frame inside an output rectangle with the frame's aspect ratio and
+    centers it, so the picture is not stretched on displays that are wider or
+    taller than 16:10.
   - `i_ios_uikit.m` and `i_ios_uikit.h` provide
+    `I_IOSGetDocumentsDir()` (the app's shared Documents folder, using
+    `NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, ...)`),
+    `I_IOSGetAddonsDir()` (`Documents/addons`), and
     `I_IOSFitWindowToDisplay(SDL_Window *)`. It installs a `setFrame:` hook on
     SDL's UIKit view class and a `layoutSubviews` hook on SDL's UIWindow class.
     On iPhone every app window fills the display, so the helper makes the
@@ -278,23 +284,26 @@ or opacity settings.
     is called at startup, when the window is shown, resized, or laid out, and
     when the app returns to the foreground. It never requests orientation
     changes.
-  - `i_touch.c` draws the translucent gamepad (left move stick, camera stick
-    labelled CAM below the pause button, A/JUMP, B/SPIN, C/FIRE, L/R STRAFE,
-    and Start) with `SDL_RenderGeometry` and posts normal SRB2 key events
-    (`D_PostEvent`). The held keys are derived from all active fingers and both
+  - `i_touch.c` draws the translucent gamepad (left move stick, A/JUMP,
+    B/SPIN, C/FIRE, L/R STRAFE, and Start) with `SDL_RenderGeometry` and posts
+    normal SRB2 key events (`D_PostEvent`). The right camera touch area below
+    the pause button is not drawn but has the same hit testing and controls as
+    before. The held keys are derived from all active fingers and both
     sticks each time input changes, so a shared key such as Q/E stays held
     until both the stick and the button release. `I_TouchSetGameplay()` from
     `I_GetEvent()` switches between menu arrows and gameplay controls and drops
     held sticks when the mode changes. In Old Analog/Twin Stick gameplay the
-    left stick sends up/down arrows and Q/E strafe, and the camera stick sends
-    left/right arrows and Page Up/Page Down, with a short End pulse to level
-    the view when the vertical tilt is released.
+    left stick sends up/down arrows and Q/E strafe, and the camera touch area
+    sends left/right arrows and Page Up/Page Down, with a short End pulse to
+    level the view when the vertical tilt is released.
   - `Info.plist.in`, `LaunchScreen.storyboard`, and `Assets.xcassets` provide
     landscape-only iPhone/iPad metadata, a launch screen, and app icons.
     `Info.plist.in` sets `UIDesignRequiresCompatibility` to true so the app
     runs in the pre-iOS 26 UIKit compatibility mode (the same result as the
     "Disable Liquid Glass" option in some signers) and avoids iOS 26 window
-    sizing changes.
+    sizing changes. It also sets `UIFileSharingEnabled` and
+    `LSSupportsOpeningDocumentsInPlace`, which show the app's Documents
+    folder in the Files app and Finder.
     `src/sdl/CMakeLists.txt` marks the storyboard and asset catalog as bundle
     resources with `MACOSX_PACKAGE_LOCATION "Resources"`, set with
     `TARGET_DIRECTORY SRB2SDL2`. CMake source file properties apply only in
@@ -304,7 +313,9 @@ or opacity settings.
     `LaunchScreen.storyboardc` and `Assets.car` (plus loose `AppIcon*.png`
     files) inside the `.app` bundle.
 - `src/d_main.c` makes `D_Home()` return the writable app container on iOS and
-  creates the `srb2` data directory on first launch.
+  creates the `srb2` data directory and the shared `Documents/addons` folder on
+  first launch. On iOS, `D_IsPathAllowed()` also allows add-on files under the
+  Documents folder, so the Add-ons menu can load mods from `Documents/addons`.
 - `src/sdl/i_system.c` finds `srb2.pk3` and the other data files inside the
   `.app` bundle instead of searching the host filesystem.
 - `src/sdl/i_main.c` exports `SDL_main` for the UIKit entry point provided by
@@ -313,13 +324,15 @@ or opacity settings.
   size from `I_IOSGetLogicalScreenSize()` (960x600, or 3x the 320x200 base
   screen). Before commit `4864e289f`, the iOS code used `BASEVIDHEIGHT` (200)
   as the screen height, so it rendered a 640x200, 3.2:1 game strip with black
-  bars above and below. `Impl_IOSPresentFrame()` now clears the output,
-  stretches the software frame to the full display size with
-  `SDL_RenderCopy()`, then draws the touch overlay after each frame. The touch
-  overlay and finger events use `Impl_IOSGetTouchSize()`: a logical size with
-  the output aspect ratio and height 600, so the controls stay round after the
-  frame stretch. When the output size changes, the next frame fills the new
-  size. On iOS it also calls `I_IOSFitWindowToDisplay(window)` at graphics
+  bars above and below. `Impl_IOSPresentFrame()` clears the output to black,
+  fits the software frame inside the display with `I_IOSGetPresentRect()` and
+  `SDL_RenderCopy()` (keeping the 16:10 aspect and centering it), then draws
+  the touch overlay after each frame. On iPhone 13 (2532x1170 pixels) the
+  picture is 1872x1170 with 330-pixel black bars on the left and right, so the
+  screen is less wide instead of stretched. The touch overlay and finger events
+  use `Impl_IOSGetTouchSize()`: a logical size with the output aspect ratio and
+  height 600, so the controls stay round and reach the screen edges. When the
+  output size changes, the next frame fits the new size. On iOS it also calls `I_IOSFitWindowToDisplay(window)` at graphics
   startup, on window shown/resized/size-changed events, and when the app
   enters the foreground.
 - `src/g_input.c` adjusts the default iOS control bindings for the touch
@@ -328,11 +341,13 @@ or opacity settings.
   kept as a second binding.
 - `src/m_menu.h` and `src/m_menu.c` add an `IT_TEXTINPUT` status flag. The
   on-screen keyboard is enabled only for `IT_CV_STRING` items and
-  `IT_KEYHANDLER` items with this flag (add-on search, server address, and the
-  multiplayer player name), and `M_ClearMenus()` turns it off when menus close.
-  Save-slot, character-select, and other key-handler menus no longer open the
-  keyboard. On iOS the Playstyle menu has a selectable fourth choice, Twin
-  Stick.
+  `IT_KEYHANDLER` items with this flag (server address and the multiplayer
+  player name), and `M_ClearMenus()` turns it off when menus close. Save-slot,
+  character-select, add-on search, and other key-handler menus do not open the
+  keyboard; a physical keyboard can still type into the add-on search box. On
+  iOS the Add-ons menu (Main Menu or Pause Menu) starts in the Documents folder
+  (labelled "Add-ons" in the header) and creates `Documents/addons` again if it
+  is missing. The Playstyle menu has a selectable fourth choice, Twin Stick.
 - `src/g_game.c`, `src/m_misc.c`, and `src/netcode/d_netcmd.c` set the iOS
   default play style to Twin Stick (directionchar Camera, configanalog On) and
   add a hidden saved `ios_twinstick` cvar. On the first config load with an
@@ -352,32 +367,58 @@ On iOS, the writable data directory is inside the app's sandbox:
 ```
 
 It is created on first launch and contains `config.cfg`, save files, `logs/`,
-and `addons/`. This directory persists across app updates but is removed if the
-app is deleted. File sharing through the Files app is not enabled, so add-ons
-must be bundled into the app or copied into the container through Xcode or
-device-management tooling.
+and a private `addons/` folder. This directory persists across app updates but
+is removed if the app is deleted.
+
+The app also shares its Documents folder. With `UIFileSharingEnabled` and
+`LSSupportsOpeningDocumentsInPlace` in `Info.plist`, the folder appears in the
+Files app under **On My iPhone > Sonic Robo Blast 2** (and in Finder's file
+sharing list on macOS). The iOS port creates `Documents/addons` on first launch,
+like the `addons` folder of the PC version. To install and run a mod:
+
+1. Copy the mod file (`.pk3`, `.wad`, `.soc`, `.lua`) or add-on folder into
+   **On My iPhone > Sonic Robo Blast 2 > addons**. You can also use the Files
+   app share sheet or a file manager that supports app folders.
+2. In SRB2, open **Main Menu > Addons** or **Pause Menu > Add-ons...**.
+3. The Add-ons menu starts in the shared Documents folder, with the header
+   `Add-ons folder /addons/`. Select `addons`, then the mod file.
+
+Add-on Options > **Location** sets where the Add-ons menu starts:
+
+- **Default** opens the Documents folder on iOS, so the shared `addons` folder
+  is one click away.
+- **HOME** opens the private `srb2/addons` folder inside the app container.
+- **SRB2** opens the app bundle (read-only).
+- **CUSTOM** opens the folder typed in Custom Folder.
+
+The add-on search box does not open the on-screen keyboard when you enter the
+Add-ons menu; a physical keyboard can still type into it. The on-screen
+keyboard still opens for text fields such as the server address, player name,
+and custom folder. Add-ons load through the normal SRB2 add-on system; mods
+that need downloads through libcurl are not available (see below).
 
 ## Current limitations
 
-- **Software renderer only.** OpenGL hardware rendering is disabled on iOS, so
-  the game uses its 8-bit palette software renderer, scaled with SDL2. The
-  bundled 3D models are copied into the app, but the software renderer draws
-  sprites rather than MD2 models.
+- **Software renderer only; 3D models are not available.** OpenGL hardware
+  rendering is disabled on iOS, so the game uses its 8-bit palette software
+  renderer, scaled with SDL2. The bundled 3D models (`models.dat` and
+  `models/`) are copied into the app, but SRB2 draws MD2/MD3 models only with
+  the OpenGL hardware renderer; the software renderer always draws sprites.
+  Enabling 3D models needs a new OpenGL ES renderer for iOS, which is not part
+  of this build.
 - **No libcurl.** The master server browser, HTTP/HTTPS add-on downloads, and
   update alerts are unavailable. Direct-IP connections use the existing UDP
   netcode; iOS asks for local network permission on first use. Online play has
   not been tested on iOS.
-- **Limited touch actions.** The overlay has the left move stick, the right
-  camera stick, A (jump), B (spin), C (fire), L/R (strafe), and Start. There
-  are no custom buttons, so other actions need a physical keyboard or
-  controller. In 2D levels the left stick turns like the arrow keys and the
+- **Limited touch actions.** The overlay has the left move stick, the hidden
+  right camera touch area, A (jump), B (spin), C (fire), L/R (strafe), and
+  Start. There are no custom buttons, so other actions need a physical keyboard
+  or controller. In 2D levels the left stick turns like the arrow keys and the
   STRAFE buttons still strafe.
 - **Audio formats:** Ogg Vorbis, MP3, FLAC, and WAVE music are supported through
   SDL2_mixer. MOD, Opus, WavPack, MIDI, GME, and external-player codecs are
   disabled. The official `music.pk3` uses Ogg Vorbis.
 - **Landscape only.** Portrait orientation is not enabled.
-- **No file sharing or document picker.** Add-ons cannot be installed through
-  the Files app yet.
 - **Touch controls are fixed.** There is no settings menu for overlay size,
   opacity, or button layout.
 - **The latest build is not yet verified on a real iPhone or iPad.** The user

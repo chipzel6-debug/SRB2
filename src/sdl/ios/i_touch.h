@@ -15,9 +15,10 @@
 /// \file
 /// \brief On-screen touch controls for iOS.
 ///
-/// There are two sticks: the left stick moves the player, and the right stick
-/// (below the pause button) turns the camera. The left stick moves relative
-/// to the camera and never turns the camera by itself.
+/// The left stick moves the player, and a hidden touch area on the right side
+/// (below the pause button) turns the camera. Only the left stick is drawn;
+/// the camera touch area is invisible but works the same way. The left stick
+/// moves relative to the camera and never turns the camera by itself.
 
 #ifndef I_TOUCH_H
 #define I_TOUCH_H
@@ -50,10 +51,11 @@ void I_TouchShutdown(void);
   * gameplay uses camera-relative twin-stick movement (analog is nonzero).
   *
   * In twin-stick gameplay the left stick moves and strafes the player and the
-  * right stick turns and tilts the camera. In other gameplay (2D levels or a
-  * play style without analog) the left stick turns instead of strafing, like
-  * the arrow keys. In menus, both sticks send arrow keys. Changing either mode
-  * drops any held stick so a stick cannot carry into another mode.
+  * right camera touch area turns and tilts the camera. In other gameplay (2D
+  * levels or a play style without analog) the left stick turns instead of
+  * strafing, like the arrow keys. In menus, both touch areas send arrow keys.
+  * Changing either mode drops any held stick so a stick cannot carry into
+  * another mode.
   */
 void I_TouchSetGameplay(int gameplay, int analog);
 

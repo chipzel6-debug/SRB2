@@ -112,7 +112,7 @@ static void TestDefaultBindings(void)
 /* Check the logical size chosen for real displays. SRB2 draws its base
  * 320x200 UI at an integer scale, so the logical size must be an exact
  * multiple of 320x200. 960x600 is 3x the base screen; the iOS present path
- * stretches that frame to the whole display. */
+ * keeps that 16:10 aspect and centers the frame on the display. */
 static void TestScreenSizes(void)
 {
 	int w, h;
@@ -135,6 +135,49 @@ static void TestScreenSizes(void)
 	Check(w == 960 && h == 600, "invalid display size falls back to 960x600");
 }
 
+/* Check that the 960x600 frame is fitted inside the display without
+ * stretching. A wide iPhone gets black bars on the sides, so the picture is
+ * less wide than the display instead of looking stretched. */
+static void TestPresentRect(void)
+{
+	int x = -1, y = -1, w = -1, h = -1;
+
+	/* iPhone 13 landscape: 2532x1170 pixels, wider than 16:10. */
+	I_IOSGetPresentRect(960, 600, 2532, 1170, &x, &y, &w, &h);
+	Check(w == 1872 && h == 1170 && x == 330 && y == 0,
+		"iPhone 13 2532x1170: 960x600 frame is 1872x1170 at (330,0)");
+	Check(w < 2532 && x > 0 && x + w < 2532,
+		"iPhone 13: frame is less wide than the display and has side bars");
+	Check(w * 600 == h * 960, "iPhone 13: presented frame keeps the 16:10 aspect");
+	Check(x + w / 2 == 2532 / 2 && y + h / 2 == 1170 / 2,
+		"iPhone 13: presented frame is centered");
+
+	/* 16:10 display: the frame fills the display. */
+	I_IOSGetPresentRect(960, 600, 1280, 800, &x, &y, &w, &h);
+	Check(x == 0 && y == 0 && w == 1280 && h == 800,
+		"16:10 display: 960x600 frame fills 1280x800");
+
+	/* 16:9 display: only small side bars. */
+	I_IOSGetPresentRect(960, 600, 1920, 1080, &x, &y, &w, &h);
+	Check(w == 1728 && h == 1080 && x == 96 && y == 0 && w * 600 == h * 960,
+		"16:9 display: frame is 1728x1080 at (96,0), centered");
+
+	/* 4:3 iPad display: bars on the top and bottom. */
+	I_IOSGetPresentRect(960, 600, 2048, 1536, &x, &y, &w, &h);
+	Check(w == 2048 && h == 1280 && x == 0 && y == 128 && w * 600 == h * 960,
+		"4:3 display: frame is 2048x1280 at (0,128), centered");
+
+	/* Invalid sizes give an empty rectangle and do not crash. */
+	I_IOSGetPresentRect(0, 0, 1920, 1080, &x, &y, &w, &h);
+	Check(x == 0 && y == 0 && w == 0 && h == 0,
+		"invalid frame size gives an empty rectangle");
+	I_IOSGetPresentRect(960, 600, 0, 0, &x, &y, &w, &h);
+	Check(x == 0 && y == 0 && w == 0 && h == 0,
+		"invalid display size gives an empty rectangle");
+	I_IOSGetPresentRect(960, 600, 1920, 1080, NULL, NULL, NULL, NULL);
+	Check(1, "NULL output pointers are accepted");
+}
+
 typedef struct
 {
 	const char *name;
@@ -143,7 +186,7 @@ typedef struct
 
 /* Check the layout returned by I_TouchGetLayout(): every control must fit on
  * screen and no two touch targets may overlap. Also check that the camera
- * stick sits on the right side, directly below the pause button. */
+ * touch area sits on the right side, directly below the pause button. */
 static void CheckLayout(int w, int h)
 {
 	i_touch_layout_t l;
@@ -155,7 +198,7 @@ static void CheckLayout(int w, int h)
 	I_TouchGetLayout(w, h, &l);
 	u = l.u;
 	c[0] = (ControlCircle){ "move stick", l.move_x, l.move_y, l.move_r, l.move_hit_r };
-	c[1] = (ControlCircle){ "camera stick", l.cam_x, l.cam_y, l.cam_r, l.cam_hit_r };
+	c[1] = (ControlCircle){ "camera area", l.cam_x, l.cam_y, l.cam_r, l.cam_hit_r };
 	c[2] = (ControlCircle){ "jump", l.jump_x, l.jump_y, l.jump_r, l.jump_hit_r };
 	c[3] = (ControlCircle){ "spin", l.spin_x, l.spin_y, l.spin_r, l.spin_hit_r };
 	c[4] = (ControlCircle){ "fire", l.fire_x, l.fire_y, l.fire_r, l.fire_hit_r };
@@ -170,7 +213,7 @@ static void CheckLayout(int w, int h)
 			&& c[i].x - c[i].hit_r >= 0.0f && c[i].x + c[i].hit_r <= (float)w
 			&& c[i].y - c[i].hit_r >= 0.0f && c[i].y + c[i].hit_r <= (float)h;
 
-		snprintf(label, sizeof(label), "%dx%d %s drawn and hit area inside screen", w, h, c[i].name);
+		snprintf(label, sizeof(label), "%dx%d %s and hit area inside screen", w, h, c[i].name);
 		Check(inside, label);
 	}
 
@@ -187,14 +230,14 @@ static void CheckLayout(int w, int h)
 		}
 	}
 
-	snprintf(label, sizeof(label), "%dx%d camera stick is on the right side", w, h);
+	snprintf(label, sizeof(label), "%dx%d camera touch area is on the right side", w, h);
 	Check(l.cam_x > (float)w * 0.5f, label);
 
-	snprintf(label, sizeof(label), "%dx%d camera stick is below the pause button", w, h);
+	snprintf(label, sizeof(label), "%dx%d camera touch area is below the pause button", w, h);
 	Check(l.cam_x == l.start_x && l.cam_y > l.start_y, label);
 
 	gap = l.cam_y - l.cam_hit_r - (l.start_y + l.start_hit_r);
-	snprintf(label, sizeof(label), "%dx%d camera stick is close to the pause button, with a small gap between hit areas", w, h);
+	snprintf(label, sizeof(label), "%dx%d camera touch area is close to the pause button, with a small gap between hit areas", w, h);
 	Check(gap > 0.0f && gap <= 15.0f * u, label);
 }
 
@@ -660,6 +703,112 @@ static void TestInput(int w, int h, int full)
 	}
 }
 
+static Uint32 PixelAt(const SDL_Surface *surf, int x, int y)
+{
+	const Uint32 *row = (const Uint32 *)((const Uint8 *)surf->pixels + y * surf->pitch);
+	return row[x];
+}
+
+/* The camera touch area must be invisible but still work. Render the overlay
+ * over a solid color and check that no pixel of the camera stick or its label
+ * is drawn, while the move stick is drawn. Then hold the camera area and check
+ * that it stays invisible. */
+static void TestCameraAreaHidden(int w, int h)
+{
+	i_touch_layout_t l;
+	SDL_Window *win = NULL;
+	SDL_Renderer *ren = NULL;
+	SDL_Texture *tex = NULL;
+	SDL_Surface *surf = NULL;
+	struct { const char *name; int x, y; } points[5];
+	Uint32 bg;
+	char label[160];
+	int i;
+
+	I_TouchGetLayout(w, h, &l);
+
+	win = SDL_CreateWindow("touch-test", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, w, h, SDL_WINDOW_HIDDEN);
+	if (win != NULL)
+		ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+	if (ren != NULL)
+		tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+	if (tex != NULL)
+		surf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+
+	if (surf == NULL)
+	{
+		Check(0, "camera hidden test can create a render target");
+		if (tex != NULL)
+			SDL_DestroyTexture(tex);
+		if (ren != NULL)
+			SDL_DestroyRenderer(ren);
+		if (win != NULL)
+			SDL_DestroyWindow(win);
+		return;
+	}
+
+	bg = SDL_MapRGB(surf->format, 12, 34, 56);
+	points[0].name = "camera center";
+	points[0].x = (int)l.cam_x;
+	points[0].y = (int)l.cam_y;
+	points[1].name = "camera base plate";
+	points[1].x = (int)(l.cam_x - l.cam_r * 0.7f);
+	points[1].y = (int)l.cam_y;
+	points[2].name = "camera arrow";
+	points[2].x = (int)(l.cam_x + l.cam_r * 0.7f);
+	points[2].y = (int)l.cam_y;
+	points[3].name = "camera label";
+	points[3].x = (int)l.cam_x;
+	points[3].y = (int)(l.cam_y + l.cam_r + 11.0f * l.u);
+	points[4].name = "camera knob";
+	points[4].x = (int)(l.cam_x + l.cam_r * 0.5f);
+	points[4].y = (int)(l.cam_y - l.cam_r * 0.5f);
+
+	I_TouchInit();
+	I_TouchSetGameplay(1, 1);
+	I_TouchReset();
+	ResetEvents();
+
+	/* Idle overlay: no camera pixels, move stick still drawn. */
+	SDL_SetRenderTarget(ren, tex);
+	SDL_SetRenderDrawColor(ren, 12, 34, 56, 255);
+	SDL_RenderClear(ren);
+	I_TouchRender(ren, w, h);
+	SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+
+	for (i = 0; i < 5; i++)
+	{
+		snprintf(label, sizeof(label), "%dx%d %s is not drawn", w, h, points[i].name);
+		Check(PixelAt(surf, points[i].x, points[i].y) == bg, label);
+	}
+	snprintf(label, sizeof(label), "%dx%d move stick is still drawn", w, h);
+	Check(PixelAt(surf, (int)(l.move_x + 0.5f), (int)(l.move_y + 0.5f)) != bg, label);
+
+	/* Hold the camera area to the right. It must still stay invisible. */
+	StickDown(201, l.cam_x, l.cam_y, l.cam_r, 0.8f, 0.0f, w, h);
+	ResetEvents();
+	SDL_SetRenderDrawColor(ren, 12, 34, 56, 255);
+	SDL_RenderClear(ren);
+	I_TouchRender(ren, w, h);
+	SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, surf->pixels, surf->pitch);
+
+	for (i = 0; i < 5; i++)
+	{
+		snprintf(label, sizeof(label), "%dx%d held %s is not drawn", w, h, points[i].name);
+		Check(PixelAt(surf, points[i].x, points[i].y) == bg, label);
+	}
+
+	StickUp(201, l.cam_x, l.cam_y, l.cam_r, 0.8f, 0.0f, w, h);
+	ResetEvents();
+	I_TouchReset();
+	SDL_SetRenderTarget(ren, NULL);
+
+	SDL_FreeSurface(surf);
+	SDL_DestroyTexture(tex);
+	SDL_DestroyRenderer(ren);
+	SDL_DestroyWindow(win);
+}
+
 static void SaveShot(const char *name, int w, int h, int active)
 {
 	i_touch_layout_t l;
@@ -765,6 +914,7 @@ int main(int argc, char **argv)
 	}
 
 	TestScreenSizes();
+	TestPresentRect();
 	TestDefaultBindings();
 
 	for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
@@ -781,6 +931,8 @@ int main(int argc, char **argv)
 	SaveShot("build/touch-test/touch_960_idle.bmp", 960, 600, 0);
 	SaveShot("build/touch-test/touch_960_active.bmp", 960, 600, 1);
 	SaveShot("build/touch-test/touch_1298_active.bmp", 1298, 600, 1);
+	TestCameraAreaHidden(960, 600);
+	TestCameraAreaHidden(1298, 600);
 
 	SDL_Quit();
 	if (g_failures)

@@ -104,8 +104,8 @@ void I_IOSGetLogicalScreenSize(int display_width, int display_height, int *width
 	// SRB2 draws its 320x200 base UI and intro art at an integer scale
 	// (vid.dup) centered in the framebuffer. Only an exact multiple of
 	// 320x200 fills the framebuffer. 960x600 is 3x the base screen, so the
-	// whole frame is used; the iOS present path then stretches this frame
-	// to the full display.
+	// whole frame is used; the iOS present path then fits this 16:10 frame
+	// inside the display without stretching it.
 	(void)display_width;
 	(void)display_height;
 
@@ -113,4 +113,50 @@ void I_IOSGetLogicalScreenSize(int display_width, int display_height, int *width
 		*width = 960;
 	if (height != NULL)
 		*height = 600;
+}
+
+void I_IOSGetPresentRect(int frame_width, int frame_height, int out_width, int out_height,
+	int *x, int *y, int *width, int *height)
+{
+	int rx = 0, ry = 0, rw = 0, rh = 0;
+
+	if (frame_width > 0 && frame_height > 0 && out_width > 0 && out_height > 0)
+	{
+		// Fit the whole frame inside the output and keep its aspect ratio.
+		// The frame gets black bars on the sides or on the top and bottom.
+		if ((INT64)out_width * frame_height > (INT64)out_height * frame_width)
+		{
+			// The output is wider than the frame: full height, bars on the sides.
+			rh = out_height;
+			rw = (int)(((INT64)out_height * frame_width + frame_height / 2) / frame_height);
+		}
+		else
+		{
+			// The output is taller than or as tall as the frame: full width,
+			// bars on the top and bottom.
+			rw = out_width;
+			rh = (int)(((INT64)out_width * frame_height + frame_width / 2) / frame_width);
+		}
+
+		if (rw < 1)
+			rw = 1;
+		if (rh < 1)
+			rh = 1;
+		if (rw > out_width)
+			rw = out_width;
+		if (rh > out_height)
+			rh = out_height;
+
+		rx = (out_width - rw) / 2;
+		ry = (out_height - rh) / 2;
+	}
+
+	if (x != NULL)
+		*x = rx;
+	if (y != NULL)
+		*y = ry;
+	if (width != NULL)
+		*width = rw;
+	if (height != NULL)
+		*height = rh;
 }

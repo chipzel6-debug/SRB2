@@ -1406,6 +1406,15 @@ void D_SRB2Main(void)
 	// Create addons dir
 	snprintf(addonsdir, sizeof addonsdir, "%s%s%s", srb2home, PATHSEP, "addons");
 	I_mkdir(addonsdir, 0755);
+#ifdef SRB2_IOS
+	// Also create the shared addons folder in Documents, which the Files app
+	// and Finder show. Users copy mods into Documents/addons.
+	{
+		const char *iosaddonsdir = I_IOSGetAddonsDir();
+		if (iosaddonsdir != NULL)
+			I_mkdir(iosaddonsdir, 0755);
+	}
+#endif
 
 	// seed M_Random because it is necessary; seed P_Random for scripts that
 	// might want to use random numbers immediately at start
@@ -1910,11 +1919,20 @@ boolean D_IsPathAllowed(const char *path)
 		srb2home,
 		srb2path,
 		cv_addons_folder.zstring
+#ifdef SRB2_IOS
+		, (char *)I_IOSGetDocumentsDir()
+#endif
 	};
 
-	const size_t n_paths = sizeof paths / sizeof *paths;
+	size_t n_paths = sizeof paths / sizeof *paths;
 
 	size_t i;
+
+#ifdef SRB2_IOS
+	// Documents holds the shared addons folder. Skip it if the lookup failed.
+	if (paths[n_paths - 1] == NULL)
+		n_paths--;
+#endif
 
 	// Sort folder paths by longest to shortest so
 	// overlapping paths work. E.g.:

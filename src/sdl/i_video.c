@@ -1013,8 +1013,8 @@ static void Impl_HandleJoystickButtonEvent(SDL_JoyButtonEvent evt, Uint32 type)
 
 #ifdef SRB2_IOS
 /* Logical size for the touch overlay. It uses the output aspect ratio and
- * the game frame height so the controls stay round and span the full screen
- * after the frame is stretched to the display. */
+ * the game frame height so the controls stay round and reach the screen
+ * edges, also over the black bars beside the centered game frame. */
 static void Impl_IOSGetTouchSize(int *width, int *height)
 {
 	int out_w = 0;
@@ -1344,20 +1344,30 @@ void I_OsPolling(void)
 }
 
 #ifdef SRB2_IOS
-/* Draw the software frame across the whole output. SRB2's base UI is
- * centered in the frame at an integer scale, so the frame is stretched to
- * the display instead of letterboxed. The touch overlay uses a separate
- * screen-aspect logical size so its controls stay round. */
+/* Put the software frame on screen without stretching it. The 960x600 frame
+ * keeps its 16:10 aspect and is centered; the rest of the screen is black.
+ * A wide iPhone therefore gets side bars instead of a stretched picture. The
+ * touch overlay uses a separate screen-aspect logical size so its controls
+ * stay round and reach the screen edges. */
 static void Impl_IOSPresentFrame(const SDL_Rect *src, int logical_w, int logical_h)
 {
 	int out_w = 0;
 	int out_h = 0;
 	int touch_w = 0;
 	int touch_h = 0;
+	int frame_w = logical_w;
+	int frame_h = logical_h;
+	int dst_x = 0, dst_y = 0, dst_w = 0, dst_h = 0;
 	SDL_Rect dst;
 
 	if (renderer == NULL || texture == NULL)
 		return;
+
+	if (src != NULL && src->w > 0 && src->h > 0)
+	{
+		frame_w = src->w;
+		frame_h = src->h;
+	}
 
 	if (SDL_GetRendererOutputSize(renderer, &out_w, &out_h) != 0 || out_w <= 0 || out_h <= 0)
 	{
@@ -1374,11 +1384,15 @@ static void Impl_IOSPresentFrame(const SDL_Rect *src, int logical_w, int logical
 	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
 	SDL_RenderClear(renderer);
 
-	dst.x = 0;
-	dst.y = 0;
-	dst.w = out_w;
-	dst.h = out_h;
-	SDL_RenderCopy(renderer, texture, src, &dst);
+	I_IOSGetPresentRect(frame_w, frame_h, out_w, out_h, &dst_x, &dst_y, &dst_w, &dst_h);
+	if (dst_w > 0 && dst_h > 0)
+	{
+		dst.x = dst_x;
+		dst.y = dst_y;
+		dst.w = dst_w;
+		dst.h = dst_h;
+		SDL_RenderCopy(renderer, texture, src, &dst);
+	}
 
 	Impl_IOSGetTouchSize(&touch_w, &touch_h);
 	if (touch_w > 0 && touch_h > 0)

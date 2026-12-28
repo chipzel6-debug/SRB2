@@ -20,7 +20,8 @@
 /// so the default keyboard/gamepad bindings work out of the box:
 ///   Left stick  -> arrow up/down, Q/E strafe in game (camera-relative move)
 ///                  arrow keys in menus
-///   Right stick -> arrow left/right turn and PgUp/PgDn look in game
+///   Right area  -> invisible touch area below the pause button:
+///                  arrow left/right turn and PgUp/PgDn look in game,
 ///                  arrow keys in menus
 ///   A           -> JOY1 button 0 (jump in game, confirm in menus)
 ///   B           -> JOY1 button 2 (spin in game)
@@ -767,9 +768,7 @@ static void TouchDrawText(SDL_Renderer *renderer, const char *text, float center
 	TouchDrawGlyphs(renderer, text, left, top, pixel, color);
 }
 
-/* One joystick: base plate, direction arrows and a thumb knob. The geometry
- * scales with the stick radius so the camera stick matches the larger move
- * stick. */
+/* One visible joystick: base plate, direction arrows and a thumb knob. */
 static void TouchDrawStick(SDL_Renderer *renderer, float cx, float cy, float r, float u, Uint8 mask)
 {
 	float dx = (mask & TOUCH_DIR_RIGHT ? 1.0f : 0.0f) - (mask & TOUCH_DIR_LEFT ? 1.0f : 0.0f);
@@ -906,8 +905,8 @@ void I_TouchRender(SDL_Renderer *renderer, int width, int height)
 	TouchDrawStick(renderer, l.move_x, l.move_y, l.move_r, l.u, touch_move_mask);
 	TouchDrawButton(renderer, l.strafe_l_x, l.strafe_l_y, l.strafe_r, l.u, strafe_l_pressed, "L", "STRAFE");
 	TouchDrawButton(renderer, l.strafe_r_x, l.strafe_r_y, l.strafe_r, l.u, strafe_r_pressed, "R", "STRAFE");
-	TouchDrawStick(renderer, l.cam_x, l.cam_y, l.cam_r, l.u, touch_cam_mask);
-	TouchDrawText(renderer, "CAM", l.cam_x, l.cam_y + l.cam_r + 7.0f * l.u, 1.75f * l.u, TouchColor(225, 240, 255, 225), 1.0f * l.u);
+	// The camera stick is hidden on purpose. Its touch area still works: see
+	// I_TouchHandleFingerDown() and I_TouchHandleFingerMotion().
 	TouchDrawButton(renderer, l.spin_x, l.spin_y, l.spin_r, l.u, spin_pressed, "B", "SPIN");
 	TouchDrawButton(renderer, l.fire_x, l.fire_y, l.fire_r, l.u, fire_pressed, "C", "FIRE");
 	TouchDrawButton(renderer, l.jump_x, l.jump_y, l.jump_r, l.u, jump_pressed, "A", "JUMP");

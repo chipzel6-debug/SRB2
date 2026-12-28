@@ -25,9 +25,11 @@
 #import <objc/runtime.h>
 
 #include <math.h>
+#include <stdio.h>
 
 #include "SDL.h"
 #include "SDL_syswm.h"
+#include "i_ios.h"
 #include "i_ios_uikit.h"
 
 static void (*I_IOSOriginalSetFrame)(id, SEL, CGRect) = NULL;
@@ -177,6 +179,48 @@ static void I_IOSInstallHooks(void)
 			class_replaceMethod(windowClass, @selector(layoutSubviews), (IMP)I_IOSWindowLayoutSubviews, method_getTypeEncoding(method));
 		}
 	}
+}
+
+/* Documents is the app folder that the Files app and Finder show. */
+const char *I_IOSGetDocumentsDir(void)
+{
+	static char documentsdir[1024];
+	static BOOL ready = NO;
+
+	if (!ready)
+	{
+		@autoreleasepool
+		{
+			NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+			NSString *documents = (paths.count > 0) ? paths[0] : nil;
+
+			documentsdir[0] = '\0';
+			if (documents != nil
+				&& ![documents getFileSystemRepresentation:documentsdir maxLength:sizeof(documentsdir)])
+				documentsdir[0] = '\0';
+		}
+		ready = YES;
+	}
+
+	return (documentsdir[0] != '\0') ? documentsdir : NULL;
+}
+
+const char *I_IOSGetAddonsDir(void)
+{
+	static char addonsdir[1024];
+	static BOOL ready = NO;
+
+	if (!ready)
+	{
+		const char *documents = I_IOSGetDocumentsDir();
+
+		addonsdir[0] = '\0';
+		if (documents != NULL)
+			snprintf(addonsdir, sizeof(addonsdir), "%s/addons", documents);
+		ready = YES;
+	}
+
+	return (addonsdir[0] != '\0') ? addonsdir : NULL;
 }
 
 void I_IOSFitWindowToDisplay(SDL_Window *sdlwindow)

@@ -48,6 +48,10 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- Show the app's Documents folder in the Files app and Finder so users
+	     can copy mods into Documents/addons. -->
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>${MACOSX_BUNDLE_COPYRIGHT}</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -59,6 +63,8 @@
 	<!-- The game draws its own UI with SDL. Run in the pre-iOS 26 UIKit
 	     compatibility mode, which also avoids iOS 26 window sizing problems. -->
 	<key>UIDesignRequiresCompatibility</key>
+	<true/>
+	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>

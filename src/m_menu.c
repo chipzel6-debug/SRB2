@@ -39,6 +39,10 @@
 // Addfile
 #include "filesrch.h"
 
+#ifdef SRB2_IOS
+#include "sdl/ios/i_ios.h"
+#endif
+
 #include "v_video.h"
 #include "i_video.h"
 #include "keys.h"
@@ -517,7 +521,9 @@ typedef enum
 
 static menuitem_t MISC_AddonsMenu[] =
 {
-	{IT_KEYHANDLER | IT_NOTHING | IT_TEXTINPUT, NULL, "", M_HandleAddons, 0},     // dummy menuitem for the control func
+	// The search box does not open the iOS on-screen keyboard by itself. A
+	// physical keyboard can still type into it.
+	{IT_KEYHANDLER | IT_NOTHING, NULL, "", M_HandleAddons, 0},     // dummy menuitem for the control func
 };
 
 // ---------------------------------
@@ -6304,16 +6310,26 @@ static void M_Addons(INT32 choice)
 	recommendedflags = V_GREENMAP;
 	warningflags = V_REDMAP;
 
-#if 1
 	if (cv_addons_option.value == 0)
+	{
+#ifdef SRB2_IOS
+		// The Default location is the Files app folder. Its addons folder is
+		// the shared place for mods; create it again in case it was removed.
+		const char *iosdocs = I_IOSGetDocumentsDir();
+		const char *iosaddons = I_IOSGetAddonsDir();
+
+		if (iosaddons != NULL)
+			I_mkdir(iosaddons, 0755);
+		pathname = (iosdocs != NULL) ? iosdocs : (usehome ? srb2home : srb2path);
+#else
 		pathname = usehome ? srb2home : srb2path;
+#endif
+	}
 	else if (cv_addons_option.value == 1)
 		pathname = srb2home;
 	else if (cv_addons_option.value == 2)
 		pathname = srb2path;
-	else
-#endif
-	if (cv_addons_option.value == 3 && *cv_addons_folder.string != '\0')
+	else if (cv_addons_option.value == 3 && *cv_addons_folder.string != '\0')
 		pathname = cv_addons_folder.string;
 
 	strlcpy(menupath, pathname, 1024);
@@ -6396,8 +6412,14 @@ static char *M_AddonsHeaderPath(void)
 {
 	UINT32 len;
 	static char header[1024];
+	const char *label = cv_addons_option.string;
 
-	strlcpy(header, va("%s folder%s", cv_addons_option.string, menupath+menupathindex[menudepth-1]-1), 1024);
+#ifdef SRB2_IOS
+	if (cv_addons_option.value == 0)
+		label = "Add-ons";
+#endif
+
+	strlcpy(header, va("%s folder%s", label, menupath+menupathindex[menudepth-1]-1), 1024);
 	len = strlen(header);
 	if (len > 34)
 	{
