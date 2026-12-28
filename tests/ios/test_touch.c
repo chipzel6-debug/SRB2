@@ -77,29 +77,30 @@ static void TestDefaultBindings(void)
 		"iOS default Spin uses JOY1 button 2 (touch B/SPIN)");
 }
 
-/* Check the logical size chosen for real displays. This must match the
- * display aspect ratio and use a 480-pixel height so the game fills the
- * screen and the touch overlay uses the same coordinates as the frame. */
+/* Check the logical size chosen for real displays. SRB2 draws its base
+ * 320x200 UI at an integer scale, so the logical size must be an exact
+ * multiple of 320x200. 960x600 is 3x the base screen; the iOS present path
+ * stretches that frame to the whole display. */
 static void TestScreenSizes(void)
 {
 	int w, h;
 
 	/* iPhone 13: 844x390 points (1170x2532 pixels) in landscape. */
 	I_IOSGetLogicalScreenSize(844, 390, &w, &h);
-	Check(w == 1040 && h == 480, "iPhone 13 (844x390 points) logical size is 1040x480");
-	Check(w / 320 >= 2 && h / 200 >= 2, "iPhone 13 logical size gives at least 2x UI scale");
+	Check(w == 960 && h == 600, "iPhone 13 (844x390 points) logical size is 960x600");
+	Check(w == 320 * (h / 200), "logical size is an exact multiple of the 320x200 base screen");
 
 	I_IOSGetLogicalScreenSize(1170, 2532, &w, &h);
-	Check(w == 1040 && h == 480, "iPhone 13 (1170x2532 pixels) logical size is 1040x480");
+	Check(w == 960 && h == 600, "iPhone 13 (1170x2532 pixels) logical size is 960x600");
 
 	I_IOSGetLogicalScreenSize(1920, 1080, &w, &h);
-	Check(w == 852 && h == 480, "16:9 display logical size is 852x480");
+	Check(w == 960 && h == 600, "16:9 display logical size is 960x600");
 
 	I_IOSGetLogicalScreenSize(1024, 768, &w, &h);
-	Check(w == 640 && h == 480, "4:3 display logical size is 640x480");
+	Check(w == 960 && h == 600, "4:3 display logical size is 960x600");
 
 	I_IOSGetLogicalScreenSize(0, 0, &w, &h);
-	Check(w == 852 && h == 480, "invalid display size falls back to 852x480");
+	Check(w == 960 && h == 600, "invalid display size falls back to 960x600");
 }
 
 typedef struct
@@ -408,7 +409,7 @@ static void PrintLayout(const char *tag, int w, int h)
 
 int main(int argc, char **argv)
 {
-	int w = 1040, h = 480;
+	int w = 960, h = 600;
 
 	(void)argc;
 	(void)argv;
@@ -424,20 +425,11 @@ int main(int argc, char **argv)
 	TestDefaultBindings();
 
 	TestInput(w, h, 1);
-	PrintLayout("1040x480", w, h);
-
-	/* 640x480 (4:3 iPad) */
-	TestInput(640, 480, 1);
-	PrintLayout("640x480", 640, 480);
-
-	/* 852x480 (16:9 iPhone) */
-	TestInput(852, 480, 1);
+	PrintLayout("960x600", w, h);
 
 	/* Offscreen renders */
-	SaveShot("build/touch-test/touch_1040_idle.bmp", 1040, 480, 0, 0);
-	SaveShot("build/touch-test/touch_1040_active.bmp", 1040, 480, 1, 0);
-	SaveShot("build/touch-test/touch_640_active.bmp", 640, 480, 1, 0);
-	SaveShot("build/touch-test/touch_640_bactive.bmp", 640, 480, 0, 1);
+	SaveShot("build/touch-test/touch_960_idle.bmp", 960, 600, 0, 0);
+	SaveShot("build/touch-test/touch_960_active.bmp", 960, 600, 1, 0);
 
 	SDL_Quit();
 	if (g_failures)

@@ -139,6 +139,12 @@ jobs:
           sleep 5
           run_limit 90 xcrun simctl io "$DEVICE" screenshot build/simgameout/launch2.png
           echo "screenshot2 rc=$?"
+          sleep 45
+          run_limit 90 xcrun simctl io "$DEVICE" screenshot build/simgameout/launch3.png
+          echo "screenshot3 rc=$?"
+          sleep 60
+          run_limit 90 xcrun simctl io "$DEVICE" screenshot build/simgameout/launch4.png
+          echo "screenshot4 rc=$?"
           run_limit 90 xcrun simctl spawn "$DEVICE" log show --last 3m --style compact --predicate 'process == "SonicRoboBlast2"' > build/simgameout/app.log 2>&1
           echo "log rc=$?"
           run_limit 30 xcrun simctl terminate "$DEVICE" org.srb2.simios
@@ -283,6 +289,12 @@ jobs:
           sleep 5
           run_limit 90 xcrun simctl io "$DEVICE" screenshot build/simgameout-arm64/launch2.png
           echo "screenshot2 rc=$?"
+          sleep 45
+          run_limit 90 xcrun simctl io "$DEVICE" screenshot build/simgameout-arm64/launch3.png
+          echo "screenshot3 rc=$?"
+          sleep 60
+          run_limit 90 xcrun simctl io "$DEVICE" screenshot build/simgameout-arm64/launch4.png
+          echo "screenshot4 rc=$?"
           run_limit 90 xcrun simctl spawn "$DEVICE" log show --last 3m --style compact --predicate 'process == "SonicRoboBlast2"' > build/simgameout-arm64/app.log 2>&1
           echo "log rc=$?"
           run_limit 30 xcrun simctl terminate "$DEVICE" org.srb2.simios

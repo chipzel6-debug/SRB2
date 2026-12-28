@@ -126,10 +126,11 @@ static SDL_bool disable_mouse = SDL_FALSE;
 #define USE_MOUSEINPUT (!disable_mouse && cv_usemouse.value && havefocus)
 
 #ifdef SRB2_IOS
-// Logical resolution used on iOS. The height is fixed at 480 and the width
-// follows the display aspect ratio (4:3 iPad up to ~21:9 iPhones).
-static INT32 ios_width = 640;
-static INT32 ios_height = 480;
+// Logical resolution used on iOS. It is 3x the 320x200 base screen so the
+// base UI fills the whole framebuffer; the present path stretches it to the
+// display.
+static INT32 ios_width = 960;
+static INT32 ios_height = 600;
 
 static void Impl_IOSUpdateNativeResolution(void)
 {
@@ -1010,6 +1011,37 @@ static void Impl_HandleJoystickButtonEvent(SDL_JoyButtonEvent evt, Uint32 type)
 
 
 
+#ifdef SRB2_IOS
+/* Logical size for the touch overlay. It uses the output aspect ratio and
+ * the game frame height so the controls stay round and span the full screen
+ * after the frame is stretched to the display. */
+static void Impl_IOSGetTouchSize(int *width, int *height)
+{
+	int out_w = 0;
+	int out_h = 0;
+	float aspect = 16.0f / 9.0f;
+	int h = (ios_height > 0) ? ios_height : 600;
+
+	if (renderer != NULL && SDL_GetRendererOutputSize(renderer, &out_w, &out_h) == 0
+		&& out_w > 0 && out_h > 0)
+	{
+		aspect = (float)out_w / (float)out_h;
+		if (aspect < 1.0f)
+			aspect = 1.0f / aspect;
+	}
+
+	if (aspect < 4.0f / 3.0f)
+		aspect = 4.0f / 3.0f;
+	if (aspect > 2.4f)
+		aspect = 2.4f;
+
+	if (width != NULL)
+		*width = (int)((float)h * aspect + 0.5f);
+	if (height != NULL)
+		*height = h;
+}
+#endif
+
 void I_GetEvent(void)
 {
 	SDL_Event evt;
@@ -1037,14 +1069,26 @@ void I_GetEvent(void)
 				break;
 #ifdef SRB2_IOS
 			case SDL_FINGERDOWN:
-				I_TouchHandleFingerDown(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, vid.width, vid.height);
+			{
+				int touch_w, touch_h;
+				Impl_IOSGetTouchSize(&touch_w, &touch_h);
+				I_TouchHandleFingerDown(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, touch_w, touch_h);
 				break;
+			}
 			case SDL_FINGERMOTION:
-				I_TouchHandleFingerMotion(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, vid.width, vid.height);
+			{
+				int touch_w, touch_h;
+				Impl_IOSGetTouchSize(&touch_w, &touch_h);
+				I_TouchHandleFingerMotion(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, touch_w, touch_h);
 				break;
+			}
 			case SDL_FINGERUP:
-				I_TouchHandleFingerUp(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, vid.width, vid.height);
+			{
+				int touch_w, touch_h;
+				Impl_IOSGetTouchSize(&touch_w, &touch_h);
+				I_TouchHandleFingerUp(evt.tfinger.fingerId, evt.tfinger.x, evt.tfinger.y, touch_w, touch_h);
 				break;
+			}
 			case SDL_APP_WILLENTERBACKGROUND:
 			case SDL_APP_TERMINATING:
 				I_TouchReset();
@@ -1290,29 +1334,50 @@ void I_OsPolling(void)
 }
 
 #ifdef SRB2_IOS
-static int ios_last_output_w = 0;
-static int ios_last_output_h = 0;
-
-/* The Metal drawable can change size (rotation, layout or scale change)
- * without SDL sending a matching window resize event. Check the real output
- * size and update the logical viewport when it changed. */
-static void Impl_IOSUpdateRendererOutput(int logical_w, int logical_h)
+/* Draw the software frame across the whole output. SRB2's base UI is
+ * centered in the frame at an integer scale, so the frame is stretched to
+ * the display instead of letterboxed. The touch overlay uses a separate
+ * screen-aspect logical size so its controls stay round. */
+static void Impl_IOSPresentFrame(const SDL_Rect *src, int logical_w, int logical_h)
 {
 	int out_w = 0;
 	int out_h = 0;
+	int touch_w = 0;
+	int touch_h = 0;
+	SDL_Rect dst;
 
-	if (renderer == NULL || rendermode != render_soft || logical_w <= 0 || logical_h <= 0)
+	if (renderer == NULL || texture == NULL)
 		return;
 
 	if (SDL_GetRendererOutputSize(renderer, &out_w, &out_h) != 0 || out_w <= 0 || out_h <= 0)
+	{
+		SDL_RenderClear(renderer);
+		SDL_RenderCopy(renderer, texture, src, NULL);
+		if (logical_w > 0 && logical_h > 0)
+			I_TouchRender(renderer, logical_w, logical_h);
+		SDL_RenderPresent(renderer);
 		return;
+	}
 
-	if (out_w == ios_last_output_w && out_h == ios_last_output_h)
-		return;
+	SDL_RenderSetLogicalSize(renderer, 0, 0);
+	SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+	SDL_RenderClear(renderer);
 
-	ios_last_output_w = out_w;
-	ios_last_output_h = out_h;
-	SDL_RenderSetLogicalSize(renderer, logical_w, logical_h);
+	dst.x = 0;
+	dst.y = 0;
+	dst.w = out_w;
+	dst.h = out_h;
+	SDL_RenderCopy(renderer, texture, src, &dst);
+
+	Impl_IOSGetTouchSize(&touch_w, &touch_h);
+	if (touch_w > 0 && touch_h > 0)
+	{
+		SDL_RenderSetScale(renderer, (float)out_w / (float)touch_w, (float)out_h / (float)touch_h);
+		I_TouchRender(renderer, touch_w, touch_h);
+		SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+	}
+	SDL_RenderPresent(renderer);
 }
 #endif
 
@@ -1335,13 +1400,11 @@ void I_UpdateNoBlit(void)
 		if (rendermode == render_soft)
 		{
 #ifdef SRB2_IOS
-			Impl_IOSUpdateRendererOutput(vid.width, vid.height);
-#endif
+			Impl_IOSPresentFrame(NULL, vid.width, vid.height);
+#else
 			SDL_RenderCopy(renderer, texture, NULL, NULL);
-#ifdef SRB2_IOS
-			I_TouchRender(renderer, vid.width, vid.height);
-#endif
 			SDL_RenderPresent(renderer);
+#endif
 		}
 	}
 	exposevideo = SDL_FALSE;
@@ -1424,14 +1487,12 @@ void I_FinishUpdate(void)
 		}
 
 #ifdef SRB2_IOS
-		Impl_IOSUpdateRendererOutput(src_rect.w, src_rect.h);
-#endif
+		Impl_IOSPresentFrame(&src_rect, src_rect.w, src_rect.h);
+#else
 		SDL_RenderClear(renderer);
 		SDL_RenderCopy(renderer, texture, &src_rect, NULL);
-#ifdef SRB2_IOS
-		I_TouchRender(renderer, src_rect.w, src_rect.h);
-#endif
 		SDL_RenderPresent(renderer);
+#endif
 	}
 #ifdef HWRENDER
 	else if (rendermode == render_opengl)

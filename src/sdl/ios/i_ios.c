@@ -101,33 +101,16 @@ const char *I_IOSGetResourcesDir(void)
 
 void I_IOSGetLogicalScreenSize(int display_width, int display_height, int *width, int *height)
 {
-	// 480p keeps the 320x200 UI at 2x scale and gives widescreen displays
-	// enough width to show the full view without letterboxing.
-	const int target_height = 480;
-	float aspect = 16.0f / 9.0f;
-	int w;
-
-	if (display_width > 0 && display_height > 0)
-	{
-		float dw = (float)display_width;
-		float dh = (float)display_height;
-		aspect = (dw > dh) ? (dw / dh) : (dh / dw);
-	}
-
-	if (aspect < 4.0f / 3.0f)
-		aspect = 4.0f / 3.0f;
-	if (aspect > 2.4f)
-		aspect = 2.4f;
-
-	w = (int)((float)target_height * aspect + 0.5f);
-	w = (w + 2) & ~3; // nearest multiple of 4, to keep rows 4-byte aligned
-	if (w < 640)
-		w = 640;
-	if (w > 1280)
-		w = 1280;
+	// SRB2 draws its 320x200 base UI and intro art at an integer scale
+	// (vid.dup) centered in the framebuffer. Only an exact multiple of
+	// 320x200 fills the framebuffer. 960x600 is 3x the base screen, so the
+	// whole frame is used; the iOS present path then stretches this frame
+	// to the full display.
+	(void)display_width;
+	(void)display_height;
 
 	if (width != NULL)
-		*width = w;
+		*width = 960;
 	if (height != NULL)
-		*height = target_height;
+		*height = 600;
 }
