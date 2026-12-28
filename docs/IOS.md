@@ -370,9 +370,10 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   `bash -n` and `--help`, and `.github/workflows/ios-ipa.yml` was parsed as
   YAML.
 - For commit `dc3530980`, the touch test was rebuilt and passed again on Linux
-  with host SDL2 (`ALL TESTS PASSED`), `i_video.c` type-checked with
-  `-DSRB2_IOS` up to the end of the file (the only errors were unrelated
-  missing host types in later existing code), and
+  with host SDL2 (`ALL TESTS PASSED`), `i_video.c` syntax-checked with
+  `-DSRB2_IOS` through the changed code (the only errors were unrelated missing
+  host types in later existing code, so the lines after line 2141 were not
+  checked), and
   `cmake/ios/patches/sdl2-uikit-orientation.patch` was checked with
   `git apply --reverse --check` on the patched SDL2 tree and
   `patch -p1 --dry-run` on a clean SDL2 2.32.10 tree. The Objective-C UIKit
