@@ -150,10 +150,12 @@ if(NOT SRB2_SDL2_PATCH_APPLIED EQUAL 0)
 	endif()
 endif()
 
-FetchContent_MakeAvailable(SDL2)
+# FetchContent_MakeAvailable() does not add the source directory again after
+# an explicit FetchContent_Populate(), so configure SDL2 directly.
+add_subdirectory("${sdl2_SOURCE_DIR}" "${sdl2_BINARY_DIR}")
 
-if(DEFINED SDL2_BINARY_DIR)
-	set(SDL2_INCLUDE_DIR "${SDL2_BINARY_DIR}/include/SDL2" CACHE PATH "" FORCE)
+if(DEFINED sdl2_BINARY_DIR)
+	set(SDL2_INCLUDE_DIR "${sdl2_BINARY_DIR}/include/SDL2" CACHE PATH "" FORCE)
 endif()
 
 # ---------------------------------------------------------------------------
