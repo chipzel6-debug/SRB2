@@ -21,10 +21,10 @@ index 31b114a..93cd118 100644
          /* We always want portrait-oriented size, to match UILaunchImageSize. */
          if (screenw > screenh) {
 diff --git a/src/video/uikit/SDL_uikitmodes.m b/src/video/uikit/SDL_uikitmodes.m
-index 97c59c2..dd5abbe 100644
+index 97c59c2..ee6ed2c 100644
 --- a/src/video/uikit/SDL_uikitmodes.m
 +++ b/src/video/uikit/SDL_uikitmodes.m
-@@ -355,8 +355,42 @@ SDL_bool UIKit_IsDisplayLandscape(UIScreen *uiscreen)
+@@ -355,8 +355,23 @@ SDL_bool UIKit_IsDisplayLandscape(UIScreen *uiscreen)
  {
  #if !TARGET_OS_TV
      if (uiscreen == [UIScreen mainScreen]) {
@@ -38,26 +38,7 @@ index 97c59c2..dd5abbe 100644
 +        /* The interface orientation is not known yet, or statusBarOrientation
 +         * is a no-op (iOS 27 and later). If the app supports only one
 +         * orientation family, use that; otherwise use the screen shape. */
-+        NSUInteger supported = 0;
-+        NSBundle *bundle = [NSBundle mainBundle];
-+        NSArray *orients = nil;
-+        if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) {
-+            orients = [bundle objectForInfoDictionaryKey:@"UISupportedInterfaceOrientations~ipad"];
-+        }
-+        if (orients == nil) {
-+            orients = [bundle objectForInfoDictionaryKey:@"UISupportedInterfaceOrientations"];
-+        }
-+        for (NSString *orient in orients) {
-+            if ([orient isEqualToString:@"UIInterfaceOrientationLandscapeLeft"]) {
-+                supported |= UIInterfaceOrientationMaskLandscapeLeft;
-+            } else if ([orient isEqualToString:@"UIInterfaceOrientationLandscapeRight"]) {
-+                supported |= UIInterfaceOrientationMaskLandscapeRight;
-+            } else if ([orient isEqualToString:@"UIInterfaceOrientationPortrait"]) {
-+                supported |= UIInterfaceOrientationMaskPortrait;
-+            } else if ([orient isEqualToString:@"UIInterfaceOrientationPortraitUpsideDown"]) {
-+                supported |= UIInterfaceOrientationMaskPortraitUpsideDown;
-+            }
-+        }
++        NSUInteger supported = UIKit_GetConfiguredOrientations();
 +        if (supported != 0) {
 +            BOOL hasLandscape = (supported & UIInterfaceOrientationMaskLandscape) != 0;
 +            BOOL hasPortrait = (supported & (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskPortraitUpsideDown)) != 0;
@@ -69,7 +50,7 @@ index 97c59c2..dd5abbe 100644
  #endif /* !TARGET_OS_TV */
      {
          CGSize size = uiscreen.bounds.size;
-@@ -525,9 +559,19 @@ void UIKit_QuitModes(_THIS)
+@@ -525,9 +540,19 @@ void UIKit_QuitModes(_THIS)
  #if !TARGET_OS_TV
  void SDL_OnApplicationDidChangeStatusBarOrientation(void)
  {
@@ -90,7 +71,7 @@ index 97c59c2..dd5abbe 100644
      if (display) {
          SDL_DisplayMode *desktopmode = &display->desktop_mode;
          SDL_DisplayMode *currentmode = &display->current_mode;
-@@ -550,7 +594,7 @@ void SDL_OnApplicationDidChangeStatusBarOrientation(void)
+@@ -550,7 +575,7 @@ void SDL_OnApplicationDidChangeStatusBarOrientation(void)
              currentmode->h = height;
          }
  
@@ -100,25 +81,26 @@ index 97c59c2..dd5abbe 100644
              orientation = SDL_ORIENTATION_PORTRAIT;
              break;
 diff --git a/src/video/uikit/SDL_uikitvideo.h b/src/video/uikit/SDL_uikitvideo.h
-index 4d3b81a..152653b 100644
+index 4d3b81a..5986b8b 100644
 --- a/src/video/uikit/SDL_uikitvideo.h
 +++ b/src/video/uikit/SDL_uikitvideo.h
-@@ -35,6 +35,10 @@
+@@ -35,6 +35,11 @@
  
  CGRect UIKit_ComputeViewFrame(SDL_Window *window, UIScreen *screen);
  
 +#if !TARGET_OS_TV
 +extern UIInterfaceOrientation UIKit_GetInterfaceOrientation(void);
++extern NSUInteger UIKit_GetConfiguredOrientations(void);
 +#endif
 +
  #endif /* __OBJC__ */
  
  void UIKit_SuspendScreenSaver(_THIS);
 diff --git a/src/video/uikit/SDL_uikitvideo.m b/src/video/uikit/SDL_uikitvideo.m
-index f7aa3fd..dbd45d4 100644
+index f7aa3fd..5687bf1 100644
 --- a/src/video/uikit/SDL_uikitvideo.m
 +++ b/src/video/uikit/SDL_uikitvideo.m
-@@ -219,24 +219,72 @@ CGRect UIKit_ComputeViewFrame(SDL_Window *window, UIScreen *screen)
+@@ -219,24 +219,121 @@ CGRect UIKit_ComputeViewFrame(SDL_Window *window, UIScreen *screen)
       * This is a workaround until a better solution can be found.
       * https://bugzilla.libsdl.org/show_bug.cgi?id=3505
       * https://bugzilla.libsdl.org/show_bug.cgi?id=3465
@@ -150,6 +132,26 @@ index f7aa3fd..dbd45d4 100644
 +        /* The orientation flip doesn't make sense when the window is smaller
 +         * than the screen (iPad Split View, for example). */
 +        if (fullscreen && (landscape != (frame.size.width > frame.size.height))) {
++            float height = frame.size.width;
++            frame.size.width = frame.size.height;
++            frame.size.height = height;
++        }
++    } else {
++        /* The window bounds normally match the interface orientation on
++         * iOS 13+, but a landscape-only window can be created before UIKit
++         * has rotated it. Make sure such a window starts landscape-shaped.
++         * Windows that support both orientations keep their bounds as-is,
++         * even while the interface orientation is still unknown. */
++        NSUInteger supported = UIKit_GetConfiguredOrientations();
++        BOOL supportsLandscape;
++        BOOL supportsPortrait;
++
++        if (supported == 0) {
++            supported = UIKit_GetSupportedOrientations(window);
++        }
++        supportsLandscape = (supported & UIInterfaceOrientationMaskLandscape) != 0;
++        supportsPortrait = (supported & (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskPortraitUpsideDown)) != 0;
++        if (supportsLandscape && !supportsPortrait && frame.size.width < frame.size.height) {
 +            float height = frame.size.width;
 +            frame.size.width = frame.size.height;
 +            frame.size.height = height;
@@ -197,6 +199,35 @@ index f7aa3fd..dbd45d4 100644
 +#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 +    return [UIApplication sharedApplication].statusBarOrientation;
 +#pragma clang diagnostic pop
++}
++
++NSUInteger UIKit_GetConfiguredOrientations(void)
++{
++    NSBundle *bundle = [NSBundle mainBundle];
++    NSArray *orients = nil;
++    NSUInteger supported = 0;
++
++    if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) {
++        orients = [bundle objectForInfoDictionaryKey:@"UISupportedInterfaceOrientations~ipad"];
++    }
++    if (orients == nil) {
++        orients = [bundle objectForInfoDictionaryKey:@"UISupportedInterfaceOrientations"];
++    }
++    for (id orient in orients) {
++        if (![orient isKindOfClass:[NSString class]]) {
++            continue;
++        }
++        if ([orient isEqualToString:@"UIInterfaceOrientationLandscapeLeft"]) {
++            supported |= UIInterfaceOrientationMaskLandscapeLeft;
++        } else if ([orient isEqualToString:@"UIInterfaceOrientationLandscapeRight"]) {
++            supported |= UIInterfaceOrientationMaskLandscapeRight;
++        } else if ([orient isEqualToString:@"UIInterfaceOrientationPortrait"]) {
++            supported |= UIInterfaceOrientationMaskPortrait;
++        } else if ([orient isEqualToString:@"UIInterfaceOrientationPortraitUpsideDown"]) {
++            supported |= UIInterfaceOrientationMaskPortraitUpsideDown;
++        }
++    }
++    return supported;
 +}
 +#endif
 +

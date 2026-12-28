@@ -89,7 +89,12 @@ void I_IOSFitWindowToDisplay(SDL_Window *sdlwindow)
 			}
 
 			if (displayBounds.size.width <= 0.0 || displayBounds.size.height <= 0.0)
+			{
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 				displayBounds = [UIScreen mainScreen].bounds;
+#pragma clang diagnostic pop
+			}
 
 			target = I_IOSLandscapeRect(displayBounds);
 
