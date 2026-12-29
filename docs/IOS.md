@@ -22,6 +22,20 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   full-screen software frame fix (960x600 logical frame stretched to the
   display, patched SDL2 2.32.10, and the UIKit view-size helper).
   The latest build, GitHub Actions run
+  [52451464424](https://github.com/chipzel6-debug/SRB2/actions/runs/52451464424)
+  (commit `d5c4695f9`), completed successfully at 2026-12-29T05:06:00Z. Its
+  `SRB2-iOS-unsigned-ipa` artifact (id `18117285697`, 175,988,472 bytes,
+  created 2026-12-29T05:05:55Z) holds `SRB2-iOS-unsigned.ipa` (176,096,565
+  bytes, SHA-256
+  `25d9400ebc41c10446e1db6debbb119abd19ceb00c6878d25147d8392cf0a92b`). This
+  build includes analog touch sticks, nine new action buttons, analog Twin
+  Stick camera turning, the software renderer sprite and splat fixes, and the
+  demo-playback touch guard. It is unsigned and has not been run on a real
+  device. A copy for download is at
+  `https://filebin.net/srb2-ios-d5c4695f9/SRB2-iOS-unsigned.ipa` (direct
+  download; downloaded again and matched the CI IPA byte for byte; Filebin
+  keeps it for about 6 days from 2026-12-29). The previous build, GitHub
+  Actions run
   [52408071563](https://github.com/chipzel6-debug/SRB2/actions/runs/52408071563)
   (commit `286b93c5c`), completed successfully at 2026-12-28T23:52:53Z. Its
   `SRB2-iOS-unsigned-ipa` artifact (id `18097523801`, 175,987,245 bytes,
@@ -116,18 +130,12 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   16:10 aspect and black side bars, and stops drawing the camera stick while
   keeping its touch area. 3D models are not added because they need the
   OpenGL renderer, which the iOS port does not build.
-- **GitHub Actions is paused on this repository, so there is no IPA for the
-  latest commits yet.** Commit `0e547effe` (analog touch sticks, nine new
-  action buttons, analog Twin Stick camera turning, and software renderer
-  sprite/splat fixes) and commit `36895dd27` (sprite clip clamp cleanup) are
-  pushed to `freebuff/6d9c74fb83aafc31a23e9fcb`. The GitHub Actions page of
-  the repository shows the message "Workflows are not currently being run on
-  this fork due to the scale of GitHub Actions usage. A repository maintainer
-  can choose to re-enable" and no workflow run was created for either commit
-  (checked 2026-12-29 04:30 UTC). The newest IPA is still run 52408071563 from
-  commit `286b93c5c`; it does not include these changes. After the repository
-  owner re-enables workflows in the Actions tab, run the `iOS IPA` workflow
-  again (or push a new commit) to build the new IPA.
+- GitHub Actions briefly paused workflows on this repository on 2026-12-29
+  (the Actions page showed "Workflows are not currently being run on this fork
+  due to the scale of GitHub Actions usage"). After workflows were re-enabled,
+  commits `0e547effe`, `36895dd27`, `1f870be10`, and `d5c4695f9` were built by
+  run [52451464424](https://github.com/chipzel6-debug/SRB2/actions/runs/52451464424),
+  which succeeded on 2026-12-29T05:06:00Z.
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
   unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
   push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
@@ -582,11 +590,11 @@ that need downloads through libcurl are not available (see below).
   action buttons, and a fix for enemies disappearing. Run 52408071563 added
   the shared `Documents/addons` folder and Files app access, 16:10 aspect-fit
   presentation, and the hidden camera touch area. The pushed commits
-  `0e547effe` and `36895dd27` add analog touch sticks, nine new action buttons,
-  analog Twin Stick camera turning, the high-resolution splat and
+  `0e547effe` through `d5c4695f9` add analog touch sticks, nine new action
+  buttons, analog Twin Stick camera turning, the high-resolution splat and
   software-renderer sprite fixes (not yet confirmed as the cause of the
-  disappearing enemies), and the 3D models findings and plan, but GitHub
-  Actions is paused on the repository so no IPA exists for them yet. 3D models
+  disappearing enemies), the demo-playback touch guard, and the 3D models
+  findings and plan. Run 52451464424 builds them into the newest IPA. 3D models
   stay off because they need an OpenGL ES backend. The analog controls, the new
   buttons and their layout, the sprite and splat fixes, the Files app folder
   and add-on loading, the black side bars, the hidden camera touch area, the
@@ -722,21 +730,27 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
 
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
-- No workflow run was created for commits `0e547effe` or `36895dd27`. The
-  GitHub Actions page shows "Workflows are not currently being run on this
-  fork due to the scale of GitHub Actions usage. A repository maintainer can
-  choose to re-enable" and the latest run is still
-  [52408071563](https://github.com/chipzel6-debug/SRB2/actions/runs/52408071563)
-  from commit `286b93c5c`. The new changes are verified only by the local Linux
-  checks above, not by a macOS build.
 - The latest workflow run
+  [52451464424](https://github.com/chipzel6-debug/SRB2/actions/runs/52451464424)
+  (commit `d5c4695f9`) completed successfully at 2026-12-29T05:06:00Z. The run
+  started at 04:48:10Z, the job started at 04:48:14Z, the `Build IPA` step ran
+  from 04:49:21Z to 05:05:43Z, the `Upload IPA` step succeeded at 05:05:55Z,
+  and the job completed at 05:05:59Z. Its `SRB2-iOS-unsigned-ipa` artifact (id
+  `18117285697`, 175,988,472 bytes, created 2026-12-29T05:05:55Z) was
+  downloaded through nightly.link; see the latest downloaded artifact section
+  below. The build compiled the analog touch controls, new buttons, demo
+  guard, and software renderer fixes with the iOS 26.5 SDK; the app was not run
+  in a simulator or on a device for this build. Commits `0e547effe` and
+  `36895dd27` got no workflow run while GitHub Actions was paused on the
+  repository; this run includes them.
+- The previous workflow run
   [52408071563](https://github.com/chipzel6-debug/SRB2/actions/runs/52408071563)
   (commit `286b93c5c`) completed successfully at 2026-12-28T23:52:53Z. The job
   started at 23:25:36Z, the `Build IPA` step ran from 23:26:47Z to 23:52:32Z,
   and the `Upload IPA` step succeeded at 23:52:46Z. Its
   `SRB2-iOS-unsigned-ipa` artifact (id `18097523801`, 175,987,245 bytes,
   created 2026-12-28T23:52:46Z) was downloaded through nightly.link; see the
-  latest downloaded artifact section below. The build compiled the new
+  previous downloaded artifact section below. The build compiled the new
   `i_ios_uikit.m` documents helpers and the menu, touch, and video changes
   with the iOS 26.5 SDK; the app was not run in a simulator or on a device for
   this build.
@@ -808,6 +822,32 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   directory scope. Commit `3f7eacb2f` fixes that with
   `TARGET_DIRECTORY SRB2SDL2`, removes the unused loose icon copies, and makes
   the build script fail if either compiled resource is missing.
+
+Downloaded artifact (run 52451464424, commit `d5c4695f9`):
+
+- The artifact zip (175,988,472 bytes, SHA-256
+  `844aedfe3ccd472660a5a6e52779b2c1b1b30124e15858138cec1fda26c2ccd7`) passed
+  `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,096,565 bytes, SHA-256
+  `25d9400ebc41c10446e1db6debbb119abd19ceb00c6878d25147d8392cf0a92b`). The
+  IPA passed `unzip -t` and has 401 entries (196,176,437 bytes before
+  compression). The arm64 executable is 6,341,088 bytes (SHA-256
+  `5e3deac7b001fd9a7a79ede95d07d4a9c3c5f653c9b8724a36ee38b5f99236ca`), 336
+  bytes larger than the binary from run 52408071563. Its symbol strings
+  include `I_TouchAxisFraction`, `I_TouchGetMoveAxes`, `I_TouchGetCamAxes`,
+  `I_TouchGameplayIsAnalog`, `I_TouchSetGameplay`, `I_TouchReset`, and
+  `I_IOSGetPresentRect`, and its caption strings include `ABILITY`, `TOSS`,
+  `PREV`, `NEXT`, and `CUSTOM`.
+- `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
+  `MinimumOSVersion` `15.0`, `DTSDKName` `iphoneos26.5`, `UIDesignRequiresCompatibility`
+  true, `UIFileSharingEnabled` true, and `LSSupportsOpeningDocumentsInPlace`
+  true. `models.dat` and the `models/` tree (375 files) are in the app, and
+  there is no `_CodeSignature` directory, so the IPA is unsigned as expected.
+- The IPA uploaded to
+  `https://filebin.net/srb2-ios-d5c4695f9/SRB2-iOS-unsigned.ipa` was
+  downloaded again with a plain request: the server returned
+  `application/zip`, 176,096,565 bytes, and the file matched the CI IPA byte
+  for byte (SHA-256
+  `25d9400ebc41c10446e1db6debbb119abd19ceb00c6878d25147d8392cf0a92b`).
 
 Downloaded artifact (run 52408071563, commit `286b93c5c`):
 
@@ -962,10 +1002,14 @@ reported that the game appeared in the top-left corner):
 - There is no `_CodeSignature` directory and no embedded provisioning profile,
   so the IPA is unsigned as expected.
 
-Not verified on device: the Files app folder and add-on loading, the black
-side bars of the 16:10 aspect fit, the hidden camera touch area, the Add-ons
-menu layout, code signing, installation, audio, controllers, and online play
-for run 52408071563. No simulator run was made for run 52408071563. The user
+Not verified on device: the analog touch sticks and Twin Stick camera turn
+speed, the nine new action buttons and their layout, the software-renderer
+sprite and splat fixes (including whether they stop enemies from disappearing),
+the demo-playback touch guard, the Files app folder and add-on loading, the
+black side bars of the 16:10 aspect fit, the hidden camera touch area, the
+Add-ons menu layout, code signing, installation, audio, controllers, and online
+play for run 52451464424. No simulator run was made for run 52451464424 or run
+52408071563. The user
 reported that the IPA from run 52368856305 worked on an iPhone 13 with iOS 26
 and that the screen worked perfectly. The user reported that the IPA from run
 52267971792 worked on an iPhone 13 with iOS 26 after re-signing, but the
