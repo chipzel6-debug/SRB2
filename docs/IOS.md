@@ -22,6 +22,21 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   full-screen software frame fix (960x600 logical frame stretched to the
   display, patched SDL2 2.32.10, and the UIKit view-size helper).
   The latest build, GitHub Actions run
+  [52408071563](https://github.com/chipzel6-debug/SRB2/actions/runs/52408071563)
+  (commit `286b93c5c`), completed successfully at 2026-12-28T23:52:53Z. Its
+  `SRB2-iOS-unsigned-ipa` artifact (id `18097523801`, 175,987,245 bytes,
+  created 2026-12-28T23:52:46Z) holds `SRB2-iOS-unsigned.ipa` (176,095,280
+  bytes, SHA-256
+  `dba1e32408795070c099f07afb78f44a002bc4ed18867e69fe2cd48a118d29aa`). The
+  IPA has `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` true
+  in `Info.plist` (shared `Documents/addons` folder), the 16:10 aspect-fit
+  screen presentation, and the hidden camera touch area. It is unsigned and
+  has not been run on a real device. A copy for download is at
+  `https://filebin.net/srb2-ios-286b93c5c2/SRB2-iOS-unsigned.ipa` (direct
+  download; expires 2027-01-03; downloaded again and matched the CI IPA byte
+  for byte). The temporary `https://temp.sh/rGdAt/SRB2-iOS-unsigned.ipa` copy
+  of the previous build returned HTTP 500 when checked at 2026-12-28 23:54
+  UTC. The previous build, GitHub Actions run
   [52368856305](https://github.com/chipzel6-debug/SRB2/actions/runs/52368856305)
   (commit `aa4ed5345`), completed successfully at 2026-12-28T19:59:11Z. Its
   `SRB2-iOS-unsigned-ipa` artifact (id `18081918496`, 175,986,595 bytes,
@@ -30,10 +45,7 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   `b5fe4d40afcc3a414c0576e33fdc50ee5ef0595d1fe8b5ca45065f4c11ddd4dd`) with
   `UIDesignRequiresCompatibility` true in `Info.plist`, the full landscape
   window and view fitting helper, the Twin Stick controls with the right-side
-  camera stick below the pause button, and the keyboard popup fix. It is
-  unsigned and has not been run on a real device. A copy for download is at
-  `https://temp.sh/rGdAt/SRB2-iOS-unsigned.ipa` (expires 2026-12-31
-  20:04:15 UTC; the page has a download button that sends a POST request).
+  camera stick below the pause button, and the keyboard popup fix.
   Earlier successful runs
   [52245846340](https://github.com/chipzel6-debug/SRB2/actions/runs/52245846340)
   (commit `dc3530980`),
@@ -94,6 +106,16 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   size on iPhone. The same commit adds the right camera stick, switches the
   iOS default play style to Twin Stick (Old Analog) with a one-time config
   migration, and limits the on-screen keyboard to real text-entry fields.
+- After using the run 52368856305 IPA, the user reported on an iPhone 13 with
+  iOS 26 that the screen worked perfectly, and asked for add-ons support with
+  an `addons` folder like the PC version, a screen that is less wide, a hidden
+  camera joystick that still works when the area is touched, and 3D model
+  support if possible. Commit `286b93c5c` adds the shared `Documents/addons`
+  folder (shown in the Files app and Finder), makes the Add-ons menu open
+  Documents by default, fits the 960x600 frame inside the display with its
+  16:10 aspect and black side bars, and stops drawing the camera stick while
+  keeping its touch area. 3D models are not added because they need the
+  OpenGL renderer, which the iOS port does not build.
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
   unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
   push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
@@ -422,15 +444,15 @@ that need downloads through libcurl are not available (see below).
 - **Touch controls are fixed.** There is no settings menu for overlay size,
   opacity, or button layout.
 - **The latest build is not yet verified on a real iPhone or iPad.** The user
-  reported that the IPA from run 52267971792 worked on an iPhone 13 with iOS
-  26 after re-signing, but that the screen filled the display only after
-  enabling the signer's compatibility mode, that the camera turned when the
-  left joystick moved, and that the keyboard sometimes opened for a new save
-  game. Run 52368856305 adds `UIDesignRequiresCompatibility` and the full
-  landscape window fitting, the camera stick, and the keyboard fix. The
-  on-screen fit without the signer toggle, signing, installation, audio, the
-  camera stick and camera behavior in game, the keyboard fix, MFi controller
-  input, and performance still need to be checked on a device.
+  reported that the IPA from run 52368856305 worked on an iPhone 13 with iOS
+  26, that the screen worked perfectly, and asked for add-ons support, a less
+  wide screen, a hidden camera joystick, and 3D models if possible. Run
+  52408071563 adds the shared `Documents/addons` folder and Files app access,
+  16:10 aspect-fit presentation, and the hidden camera touch area. 3D models
+  stay off because they need the OpenGL renderer. The Files app folder and
+  add-on loading, the black side bars, the hidden camera touch area, the
+  Add-ons menu layout, signing, installation, audio, MFi controller input, and
+  performance still need to be checked on a device.
 
 ## Verification
 
@@ -452,32 +474,47 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   For the screen-fit, twin-stick, and keyboard changes, the Linux host build
   was rebuilt and `m_menu.c`, `g_game.c`, `m_misc.c`, `d_netcmd.c`,
   `sdl/i_video.c`, and `g_input.c` were syntax-checked again with `-DSRB2_IOS`
-  with no warnings or errors. The Objective-C UIKit helper is compiled in CI
-  only.
+  with no warnings or errors. For commit `286b93c5c` (add-ons folder, aspect-fit
+  screen, hidden camera touch area), the Linux host build was rebuilt and
+  `m_menu.c`, `d_main.c`, `sdl/i_video.c`, `sdl/ios/i_touch.c`, and
+  `sdl/ios/i_ios.c` were syntax-checked with `-DSRB2_IOS` with no warnings or
+  errors. With the official assets, `srb2host +addfile zones.pk3 +quit` exited
+  0 after the `D_IsPathAllowed()` fix. `Info.plist.in` was parsed as a property
+  list and has `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace`
+  true. The Objective-C helpers (`i_ios_uikit.m`) are compiled in CI only.
 - The tracked test `tests/ios/test_touch.c` was compiled on Linux with host
   SDL2 and the SRB2 input code, then exercised under SDL2's dummy video
-  driver: 324 checks passed. Coverage includes the logical frame size
+  driver: 356 checks passed, including the new aspect-fit and hidden camera
+  checks. Coverage includes the logical frame size
   (`I_IOSGetLogicalScreenSize()` gives 960x600 for 844x390 points, 1170x2532
   pixels, 16:9, 4:3, and the invalid-size fallback; 960x600 is an exact
-  multiple of 320x200); layout checks for 8 controls (move stick, camera
-  stick, jump, spin, fire, strafe left/right, start) at 960x600, 1298x600
-  (iPhone 13 touch aspect), 800x600 (4:3 limit), and 1440x600 (2.4:1 limit):
-  every drawn and hit area is on screen, no two hit areas overlap, and the
-  camera stick is on the right half directly below the pause button with a
-  small hit-area gap; twin-stick gameplay (left stick up/down/left/right sends
-  arrow up/down and Q/E; camera stick sends arrow left/right, Page Up/Page
-  Down, a three-frame End pulse on vertical release, and no pulse on
-  horizontal release); shared Q/E hold and release from the stick and the
-  STRAFE buttons in both orders; digital gameplay mapping (left stick turns
-  with arrows, STRAFE buttons still send Q/E); menu arrow keys from both
-  sticks, ignored STRAFE buttons in menus, and mode switches that drop held
+  multiple of 320x200); the present rectangle (`I_IOSGetPresentRect()`: iPhone
+  13 2532x1170 gives 1872x1170 at (330,0) with 330-pixel side bars and the
+  exact 16:10 aspect; 1280x800 fills; 1920x1080 gives 1728x1080 at (96,0);
+  2048x1536 gives 2048x1280 at (0,128) with top and bottom bars; centered;
+  invalid sizes give an empty rectangle; NULL pointers are accepted); layout
+  checks for 8 controls (move stick, camera touch area, jump, spin, fire,
+  strafe left/right, start) at 960x600, 1298x600 (iPhone 13 touch aspect),
+  800x600 (4:3 limit), and 1440x600 (2.4:1 limit): every drawn and hit area is
+  on screen, no two hit areas overlap, and the camera touch area is on the
+  right half directly below the pause button with a small hit-area gap;
+  twin-stick gameplay (left stick up/down/left/right sends arrow up/down and
+  Q/E; camera touch area sends arrow left/right, Page Up/Page Down, a
+  three-frame End pulse on vertical release, and no pulse on horizontal
+  release); shared Q/E hold and release from the stick and the STRAFE
+  buttons in both orders; digital gameplay mapping (left stick turns with
+  arrows, STRAFE buttons still send Q/E); menu arrow keys from both touch
+  areas, ignored STRAFE buttons in menus, and mode switches that drop held
   sticks and end pulses; jump, spin, fire, strafe, start, dead zones, repeated
   fingers, multi-touch (move + camera + jump + fire, move + strafe + fire),
   the real iOS default bindings from `G_DefineDefaultControls()`, and
-  `I_TouchReset()` on focus loss. Offscreen overlay renders at 960x600 (idle,
-  active) and 1298x600 (active) were inspected: the camera stick labelled CAM
-  sits below the pause button and clear of the other controls, and selected
-  directions show highlighted arrows and knobs.
+  `I_TouchReset()` on focus loss. The hidden camera test renders the overlay
+  over a solid color at 960x600 and 1298x600 and checks that the camera center,
+  base plate, arrow, label, and knob pixels are not drawn both when idle and
+  while held, while the move stick is still drawn. Offscreen overlay renders
+  at 960x600 (idle, active) and 1298x600 (active) were inspected: the camera
+  stick is not drawn, and selected directions show highlighted arrows and
+  knobs.
 - The real iOS build was run in the iPhone 13 iOS 26.5 simulator (run
   [52271133628](https://github.com/chipzel6-debug/SRB2/actions/runs/52271133628),
   commit `1a41e2087`, Intel simulator). Four screenshots (`launch.png` to
@@ -522,12 +559,23 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
 - The latest workflow run
+  [52408071563](https://github.com/chipzel6-debug/SRB2/actions/runs/52408071563)
+  (commit `286b93c5c`) completed successfully at 2026-12-28T23:52:53Z. The job
+  started at 23:25:36Z, the `Build IPA` step ran from 23:26:47Z to 23:52:32Z,
+  and the `Upload IPA` step succeeded at 23:52:46Z. Its
+  `SRB2-iOS-unsigned-ipa` artifact (id `18097523801`, 175,987,245 bytes,
+  created 2026-12-28T23:52:46Z) was downloaded through nightly.link; see the
+  latest downloaded artifact section below. The build compiled the new
+  `i_ios_uikit.m` documents helpers and the menu, touch, and video changes
+  with the iOS 26.5 SDK; the app was not run in a simulator or on a device for
+  this build.
+- The previous workflow run
   [52368856305](https://github.com/chipzel6-debug/SRB2/actions/runs/52368856305)
   (commit `aa4ed5345`) completed successfully at 2026-12-28T19:59:11Z. The job
   started at 19:39:05Z after a queue from 19:28:56Z and finished at 19:59:11Z.
   Its `SRB2-iOS-unsigned-ipa` artifact (id `18081918496`, 175,986,595 bytes,
   created 2026-12-28T19:59:07Z) was downloaded through nightly.link; see the
-  latest downloaded artifact section below. The build compiled the rewritten
+  previous downloaded artifact section below. The build compiled the rewritten
   `i_ios_uikit.m`, `i_touch.c`, and the menu and game changes with the iOS
   26.5 SDK; the app was not run in a simulator or on a device for this build.
 - The previous workflow run
@@ -589,6 +637,40 @@ Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
   directory scope. Commit `3f7eacb2f` fixes that with
   `TARGET_DIRECTORY SRB2SDL2`, removes the unused loose icon copies, and makes
   the build script fail if either compiled resource is missing.
+
+Downloaded artifact (run 52408071563, commit `286b93c5c`):
+
+- The artifact zip (175,987,245 bytes, SHA-256
+  `368556db2442acd32f884d488772824e4fc29320b1904c6316be762bd4815184`) passed
+  `unzip -t` and holds `SRB2-iOS-unsigned.ipa` (176,095,280 bytes, SHA-256
+  `dba1e32408795070c099f07afb78f44a002bc4ed18867e69fe2cd48a118d29aa`). The
+  IPA passed `unzip -t` and has 401 entries (196,176,101 bytes before
+  compression). The arm64 executable is 6,340,752 bytes (SHA-256
+  `a6698b3e1de79da31fcda4d13969fd0b82f03c097ba710f26134884085278a82`), 200
+  bytes larger than the binary from run 52368856305. It contains the symbols
+  `_I_IOSGetDocumentsDir`, `_I_IOSGetAddonsDir`, `_I_IOSGetPresentRect`,
+  `_NSSearchPathForDirectoriesInDomains`, and the Objective-C selector
+  `getFileSystemRepresentation:maxLength:`.
+- `Info.plist` has `CFBundleIdentifier` `org.srb2.ios`, version `2.2.15`,
+  `MinimumOSVersion` `15.0`, `DTSDKName` `iphoneos26.5`, `CFBundleIconName`
+  `AppIcon`, `UILaunchStoryboardName` `LaunchScreen`, `UIRequiresFullScreen`
+  true, `UIDesignRequiresCompatibility` true, `UIFileSharingEnabled` true, and
+  `LSSupportsOpeningDocumentsInPlace` true (the last two are new in this
+  build), landscape-only orientations for iPhone and iPad, `UIDeviceFamily` 1
+  and 2, and no `UIApplicationSceneManifest`. `Assets.car`, the app icons,
+  `LaunchScreen.storyboardc`, the `.pk3` files, `models.dat`, and the
+  `models/` tree (375 files, including `models/PLAY`) are in the app root.
+  `srb2.pk3` passed `unzip -t`. There is no `_CodeSignature` directory and no
+  embedded provisioning profile, so the IPA is unsigned as expected.
+- The IPA uploaded to
+  `https://filebin.net/srb2-ios-286b93c5c2/SRB2-iOS-unsigned.ipa` was
+  downloaded again with a plain request: the server returned
+  `application/zip`, 176,095,280 bytes, and the file matched the CI IPA byte
+  for byte (SHA-256
+  `dba1e32408795070c099f07afb78f44a002bc4ed18867e69fe2cd48a118d29aa`). With an
+  iPhone Safari user agent, Filebin returns a short "Please read" page with a
+  download link to the file. A copy was also uploaded to
+  `https://gofile.io/d/Nzz9WWky` (not re-downloaded).
 
 Downloaded artifact (run 52368856305, commit `aa4ed5345`):
 
@@ -709,14 +791,15 @@ reported that the game appeared in the top-left corner):
 - There is no `_CodeSignature` directory and no embedded provisioning profile,
   so the IPA is unsigned as expected.
 
-Not verified on device: the on-screen fit of run 52368856305 on a physical
-iPhone without the signer compatibility toggle, code signing, installation,
-audio, the camera stick and camera behavior in game, the save-menu keyboard
-fix, controllers, and online play. No simulator run was made for run
-52368856305. The user reported that the IPA from run 52267971792 worked on an
-iPhone 13 with iOS 26 after re-signing, but the screen filled the display
-only with the signer's compatibility mode, the camera turned when the left
-joystick moved, and the keyboard sometimes opened on a new save game. An
-earlier simulator run of run 52271133628 (commit `1a41e2087`) showed the intro
-across the full display; the title screen, menus, and gameplay still need a
-check on hardware.
+Not verified on device: the Files app folder and add-on loading, the black
+side bars of the 16:10 aspect fit, the hidden camera touch area, the Add-ons
+menu layout, code signing, installation, audio, controllers, and online play
+for run 52408071563. No simulator run was made for run 52408071563. The user
+reported that the IPA from run 52368856305 worked on an iPhone 13 with iOS 26
+and that the screen worked perfectly. The user reported that the IPA from run
+52267971792 worked on an iPhone 13 with iOS 26 after re-signing, but the
+screen filled the display only with the signer's compatibility mode, the
+camera turned when the left joystick moved, and the keyboard sometimes opened
+on a new save game. An earlier simulator run of run 52271133628 (commit
+`1a41e2087`) showed the intro across the full display; the title screen,
+menus, and gameplay still need a check on hardware.
