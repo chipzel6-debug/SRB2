@@ -1242,7 +1242,7 @@ static void R_DrawPrecipitationVisSprite(vissprite_t *vis)
 static void R_SplitSprite(vissprite_t *sprite)
 {
 	INT32 i, lightnum, lindex;
-	INT16 cutfrac;
+	INT32 cutfrac;
 	sector_t *sector;
 	vissprite_t *newsprite;
 
@@ -1262,7 +1262,7 @@ static void R_SplitSprite(vissprite_t *sprite)
 		if (testheight <= sprite->gz)
 			return;
 
-		cutfrac = (INT16)((centeryfrac - FixedMul(testheight - viewz, sprite->linkscale))>>FRACBITS);
+		cutfrac = ((centeryfrac - FixedMul(testheight - viewz, sprite->linkscale))>>FRACBITS);
 		if (cutfrac < 0)
 			continue;
 		if (cutfrac > viewheight)
@@ -1280,7 +1280,7 @@ static void R_SplitSprite(vissprite_t *sprite)
 		newsprite->gzt = sprite->gz;
 
 		sprite->sz = cutfrac;
-		newsprite->szt = (INT16)(sprite->sz - 1);
+		newsprite->szt = sprite->sz - 1;
 
 		if (testheight < sprite->pzt && testheight > sprite->pz)
 			sprite->pz = newsprite->pzt = testheight;
@@ -1576,8 +1576,8 @@ static void R_ProjectDropShadow(mobj_t *thing, vissprite_t *vis, fixed_t scale, 
 	shadow->scale = FixedMul(yscale, shadowyscale);
 	shadow->thingscale = interp.scale;
 	shadow->sector = vis->sector;
-	shadow->szt = (INT16)((centeryfrac - FixedMul(shadow->gzt - viewz, yscale))>>FRACBITS);
-	shadow->sz = (INT16)((centeryfrac - FixedMul(shadow->gz - viewz, yscale))>>FRACBITS);
+	shadow->szt = ((centeryfrac - FixedMul(shadow->gzt - viewz, yscale))>>FRACBITS);
+	shadow->sz = ((centeryfrac - FixedMul(shadow->gz - viewz, yscale))>>FRACBITS);
 	shadow->cut = SC_ISSCALED|SC_SHADOW; //check this
 
 	shadow->startfrac = 0;
@@ -2390,8 +2390,8 @@ static void R_ProjectSprite(mobj_t *thing)
 	vis->sector = thing->subsector->sector;
 
 	// Using linkscale here improves cut detection for LINKDRAW.
-	vis->szt = (INT16)((centeryfrac - FixedMul(vis->gzt - viewz, linkscale))>>FRACBITS);
-	vis->sz = (INT16)((centeryfrac - FixedMul(vis->gz - viewz, linkscale))>>FRACBITS);
+	vis->szt = ((centeryfrac - FixedMul(vis->gzt - viewz, linkscale))>>FRACBITS);
+	vis->sz = ((centeryfrac - FixedMul(vis->gz - viewz, linkscale))>>FRACBITS);
 	vis->cut = cut;
 
 	if (thing->subsector->sector->numlights)
@@ -2627,8 +2627,8 @@ static void R_ProjectPrecipitationSprite(precipmobj_t *thing)
 
 	vis->xscale = xscale; //SoM: 4/17/2000
 	vis->sector = thing->subsector->sector;
-	vis->szt = (INT16)((centeryfrac - FixedMul(vis->gzt - viewz, yscale))>>FRACBITS);
-	vis->sz = (INT16)((centeryfrac - FixedMul(vis->gz - viewz, yscale))>>FRACBITS);
+	vis->szt = ((centeryfrac - FixedMul(vis->gzt - viewz, yscale))>>FRACBITS);
+	vis->sz = ((centeryfrac - FixedMul(vis->gz - viewz, yscale))>>FRACBITS);
 
 	iscale = FixedDiv(FRACUNIT, xscale);
 
@@ -3350,8 +3350,8 @@ static void R_HeightSecClip(vissprite_t *spr, INT32 x1, INT32 x2)
 
 static boolean R_CheckSpriteVisible(vissprite_t *spr, INT32 x1, INT32 x2)
 {
-	INT16 sz = spr->sz;
-	INT16 szt = spr->szt;
+	INT32 sz = spr->sz;
+	INT32 szt = spr->szt;
 
 	fixed_t texturemid = 0, yscale = 0, scalestep = spr->scalestep; // "= 0" pleases the compiler
 	INT32 height = 0;
@@ -3374,8 +3374,8 @@ static boolean R_CheckSpriteVisible(vissprite_t *spr, INT32 x1, INT32 x2)
 		{
 			fixed_t top = centeryfrac - FixedMul(texturemid, yscale);
 			fixed_t bottom = top + (height * yscale);
-			szt = (INT16)(top >> FRACBITS);
-			sz = (INT16)(bottom >> FRACBITS);
+			szt = (top >> FRACBITS);
+			sz = (bottom >> FRACBITS);
 			yscale += scalestep;
 		}
 
@@ -3491,29 +3491,40 @@ static void R_ClipVisSprite(vissprite_t *spr, INT32 x1, INT32 x2, portal_t* port
 
 	if (spr->cut & SC_TOP && spr->cut & SC_BOTTOM)
 	{
+		// The sprite's own top and bottom rows can be far outside the screen
+		// for tall or very close sprites. Clamp them to the view before
+		// storing them in the INT16 clip arrays, or they wrap around and hide
+		// the sprite.
+		const INT16 cuttop = (INT16)min(max(spr->szt, -1), viewheight);
+		const INT16 cutbot = (INT16)min(max(spr->sz, -1), viewheight);
+
 		for (x = x1; x <= x2; x++)
 		{
 			if (spr->cliptop[x] == -2 || spr->szt > spr->cliptop[x])
-				spr->cliptop[x] = spr->szt;
+				spr->cliptop[x] = cuttop;
 
 			if (spr->clipbot[x] == -2 || spr->sz < spr->clipbot[x])
-				spr->clipbot[x] = spr->sz;
+				spr->clipbot[x] = cutbot;
 		}
 	}
 	else if (spr->cut & SC_TOP)
 	{
+		const INT16 cuttop = (INT16)min(max(spr->szt, -1), viewheight);
+
 		for (x = x1; x <= x2; x++)
 		{
 			if (spr->cliptop[x] == -2 || spr->szt > spr->cliptop[x])
-				spr->cliptop[x] = spr->szt;
+				spr->cliptop[x] = cuttop;
 		}
 	}
 	else if (spr->cut & SC_BOTTOM)
 	{
+		const INT16 cutbot = (INT16)min(max(spr->sz, -1), viewheight);
+
 		for (x = x1; x <= x2; x++)
 		{
 			if (spr->clipbot[x] == -2 || spr->sz < spr->clipbot[x])
-				spr->clipbot[x] = spr->sz;
+				spr->clipbot[x] = cutbot;
 		}
 	}
 

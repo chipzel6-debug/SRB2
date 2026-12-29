@@ -120,7 +120,14 @@ void R_DrawMasked(maskcount_t* masks, INT32 nummasks);
 
 // number of sprite lumps for spritewidth,offset,topoffset lookup tables
 // Fab: this is a hack : should allocate the lookup tables per sprite
+#ifdef SRB2_IOS
+// The iOS software renderer draws a 960x600 view and can show more objects at
+// once than the 640x400 PC default. Chunks are allocated on demand, so this
+// only raises the limit (it does not allocate memory up front).
+#define MAXVISSPRITES 4096
+#else
 #define MAXVISSPRITES 2048 // added 2-2-98 was 128
+#endif
 
 #define VISSPRITECHUNKBITS 6	// 2^6 = 64 sprites per chunk
 #define VISSPRITESPERCHUNK (1 << VISSPRITECHUNKBITS)
@@ -210,8 +217,10 @@ typedef struct vissprite_s
 	fixed_t thingheight; // The actual height of the thing (for 3D floors)
 	sector_t *sector; // The sector containing the thing.
 
-	// Precalculated top and bottom screen coords for the sprite.
-	INT16 sz, szt;
+	// Precalculated top and bottom screen coords for the sprite. Kept as
+	// INT32: very close or very tall sprites can project far outside the
+	// screen, and INT16 overflow would wrongly cull or clip them.
+	INT32 sz, szt;
 
 	spritecut_e cut;
 	UINT32 renderflags;

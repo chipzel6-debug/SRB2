@@ -209,22 +209,43 @@ signing (7-day expiry); a paid developer account gives longer-lived builds.
 
 The touch overlay is always shown on iOS:
 
-- **Left stick** (bottom left): move the player relative to the camera
-  (arrow up/down, Q/E strafe). The player faces the way they move and the
-  camera does not turn by itself. In menus it sends arrow keys.
+- **Left stick** (bottom left): analog movement. The speed grows smoothly with
+  how far the stick is pushed, with a small dead zone in the center. In Twin
+  Stick (Old Analog) gameplay it moves the player relative to the camera and
+  strafes left/right; the player faces the way they move and the camera does
+  not turn by itself. In 2D levels and the Strafe, Manual, and Automatic play
+  styles its left/right axis turns instead, like the arrow keys. In menus it
+  sends arrow keys.
 - **Camera touch area** (invisible, right side, below the pause button): touch
   and drag the empty screen area where the camera stick was shown before to
-  turn the camera left/right (arrow keys) and tilt it up/down (Page Up/Page
-  Down). Letting go up or down levels the view with a short Center View (End)
-  pulse; the horizontal direction stays where it was set. In menus it sends
-  arrow keys. No button is drawn for this area; the whole area still works.
+  turn the camera left/right and tilt it up/down with analog speed. Letting go
+  up or down levels the view with a short Center View (End) pulse; the
+  horizontal direction stays where it was set. In menus it sends arrow keys.
+  No button is drawn for this area; the whole area still works.
 - **L / STRAFE and R / STRAFE** (above the left stick): strafe left and right
   (Q and E keys) during gameplay.
 - **A / JUMP**: jump in game, confirm in menus.
-- **B / SPIN**: spin in game.
+- **B / SPIN**: spin and character abilities in game.
 - **C / FIRE** (left of Spin and Jump): fire and toss rings in game
   (Right Ctrl key).
+- **D / ABILITY** (above and left of Spin): Custom Action 1 (Z key), used for
+  scripted abilities in add-ons and Lua mods.
+- **TOSS / FLAG, RING / NORMAL, C2 / CUSTOM** and **W< / PREV, W> / NEXT,
+  C3 / CUSTOM** (two rows of three small buttons at the top left):
+  - **TOSS / FLAG**: Toss Flag (apostrophe key).
+  - **RING / NORMAL**: Fire Normal (Right Alt key), which fires a normal ring
+    even when a weapon power is active.
+  - **C2 / CUSTOM** and **C3 / CUSTOM**: Custom Actions 2 and 3 (X and C
+    keys).
+  - **W< / PREV** and **W> / NEXT**: previous and next weapon (mouse wheel
+    down and up keys).
+- **CAM / RESET and VIEW / CAMERA** (top right, left of the pause button):
+  - **CAM / RESET**: Reset Camera (R key).
+  - **VIEW / CAMERA**: toggle between third person and first person (V key).
 - **Start (pause icon, top right)**: pause/menu and back in menus (Escape).
+
+All action buttons except Jump and Start only work during gameplay, so they do
+not type letters or change settings in menus.
 
 The iOS port uses the Old Analog play style, named **Twin Stick** in the iOS
 Playstyle menu: the left stick moves relative to the camera and only the
@@ -235,20 +256,28 @@ to Twin Stick with the hidden saved `ios_twinstick` cvar. The Options -> Player
 1 Controls -> Playstyle menu on iOS has four choices: Strafe, Manual,
 Automatic, and Twin Stick. A style the player picks later is kept.
 
-The touch controls send the normal default bindings: arrow keys for the left
-stick (up/down, plus left/right in menus), Q/E for left-stick strafing and the
-STRAFE buttons, arrow left/right and Page Up/Page Down for the camera touch
-area, End for Center View, Joystick 1 buttons 0 and 2 for A/JUMP and B/SPIN, Right
-Ctrl for C/FIRE, and Escape for Start. In gameplay without analog movement (2D
-levels, or the Strafe, Manual, and Automatic play styles) the left stick's
-left/right sends turn arrows instead of strafing, and the STRAFE buttons still
-send Q/E. WASD is kept as a second binding for physical keyboards. If you
-remap those actions in the Options menu, the touch controls keep sending the
-original events, so touch play depends on the default bindings. Physical
-controllers supported by SDL2's GameController API (MFi and compatible
-controllers) can be used beside the touch overlay, but this has not been
-tested on a device. The overlay layout is fixed; there are no on-screen size
-or opacity settings.
+In gameplay the two sticks do not send key events. `I_TouchGetMoveAxes()` and
+`I_TouchGetCamAxes()` return analog values from -1023 to 1023, and
+`G_BuildTiccmd()` mixes movement and looking into the ticcmd, like a physical
+analog stick. In Twin Stick gameplay, `P_MoveChaseCamera()` also scales the
+camera turn speed by how far the camera stick is pushed left or right; in the
+other play styles the camera stick turns the player through `cmd->angleturn`.
+This gives smooth speed control and turning. In menus the sticks send arrow
+keys so the menus work without changes. The buttons send
+the normal default bindings: Joystick 1 buttons 0 and 2 for A/JUMP and B/SPIN,
+Right Ctrl for C/FIRE, Q/E for the STRAFE buttons, Z/X/C for Custom Actions
+1-3, apostrophe for Toss Flag, Right Alt for Fire Normal, mouse wheel down/up
+for Previous/Next Weapon, R for Reset Camera, V for the camera toggle, and
+Escape for Start. End is used for Center View. In gameplay without analog
+movement (2D levels, or the Strafe, Manual, and Automatic play styles) the left
+stick's x axis turns instead of strafing, and the STRAFE buttons still send
+Q/E. WASD is kept as a second binding, and Page Up/Page Down still look up and
+down for physical keyboards. The action buttons keep sending those default
+keys if you remap them in the Options menu; the analog sticks do not depend on
+key bindings. Physical controllers supported by SDL2's GameController API (MFi
+and compatible controllers) can be used beside the touch overlay, but this has
+not been tested on a device. The overlay layout is fixed; there are no on-screen
+size or opacity settings.
 
 ## Technical overview
 
@@ -307,17 +336,24 @@ or opacity settings.
     when the app returns to the foreground. It never requests orientation
     changes.
   - `i_touch.c` draws the translucent gamepad (left move stick, A/JUMP,
-    B/SPIN, C/FIRE, L/R STRAFE, and Start) with `SDL_RenderGeometry` and posts
-    normal SRB2 key events (`D_PostEvent`). The right camera touch area below
-    the pause button is not drawn but has the same hit testing and controls as
-    before. The held keys are derived from all active fingers and both
-    sticks each time input changes, so a shared key such as Q/E stays held
-    until both the stick and the button release. `I_TouchSetGameplay()` from
-    `I_GetEvent()` switches between menu arrows and gameplay controls and drops
-    held sticks when the mode changes. In Old Analog/Twin Stick gameplay the
-    left stick sends up/down arrows and Q/E strafe, and the camera touch area
-    sends left/right arrows and Page Up/Page Down, with a short End pulse to
-    level the view when the vertical tilt is released.
+    B/SPIN, C/FIRE, D/ABILITY, L/R STRAFE, the small TOSS, RING, C2, C3, W<,
+    W>, CAM, VIEW buttons, and Start) with `SDL_RenderGeometry`. The left stick
+    computes a radial dead zone and a normalized analog vector; in gameplay
+    `I_TouchGetMoveAxes()` and `I_TouchGetCamAxes()` return those vectors from
+    -1023 to 1023. `G_BuildTiccmd()` applies smooth movement and looking,
+    `P_MoveChaseCamera()` scales the Twin Stick camera turn speed with
+    `I_TouchAxisFraction()`, and the other play styles turn through
+    `cmd->angleturn`. The sticks send no key events in gameplay. In menus they
+    send arrow keys, and the action buttons post normal SRB2 key events
+    (`D_PostEvent`). Only Jump and Start act in menus; Spin, Fire, and the
+    other action buttons do nothing until gameplay starts. The right camera touch area below the pause button is not
+    drawn but works with the same analog stick math. A short End pulse levels
+    the view when the vertical tilt is released, as before. `I_TouchSetGameplay()`
+    from `I_GetEvent()` switches between menu arrows and gameplay controls and
+    drops held sticks when the mode changes. The left stick's x axis strafes in
+    Twin Stick gameplay and is reported to the game to turn in digital
+    gameplay; `I_TouchGameplayIsAnalog()` tells `G_BuildTiccmd()` which mode is
+    active. The overlay adds 5x7 glyphs for the new button labels and captions.
   - `Info.plist.in`, `LaunchScreen.storyboard`, and `Assets.xcassets` provide
     landscape-only iPhone/iPad metadata, a launch screen, and app icons.
     `Info.plist.in` sets `UIDesignRequiresCompatibility` to true so the app
@@ -359,8 +395,13 @@ or opacity settings.
   enters the foreground.
 - `src/g_input.c` adjusts the default iOS control bindings for the touch
   overlay: arrow keys for movement and turning, Q/E for strafing, Page Up/Page
-  Down for camera tilt, End for Center View, and Right Ctrl for fire. WASD is
-  kept as a second binding.
+  Down for camera tilt, End for Center View, and Right Ctrl for fire. These
+  arrow and Page Up/Page Down bindings also keep physical keyboards working;
+  the touch sticks no longer use them in gameplay. WASD is kept as a second
+  binding. The other touch buttons use the existing default bindings for
+  Custom Actions 1-3 (Z, X, C), Toss Flag (apostrophe), Fire Normal (Right
+  Alt), Next/Previous Weapon (mouse wheel up/down), the camera toggle (V), and
+  Reset Camera (R).
 - `src/m_menu.h` and `src/m_menu.c` add an `IT_TEXTINPUT` status flag. The
   on-screen keyboard is enabled only for `IT_CV_STRING` items and
   `IT_KEYHANDLER` items with this flag (server address and the multiplayer
@@ -375,10 +416,84 @@ or opacity settings.
   add a hidden saved `ios_twinstick` cvar. On the first config load with an
   older config that uses Automatic (configanalog On and directionchar not
   Camera), the config is switched once to Twin Stick and the cvar is set to 1.
+  `G_BuildTiccmd()` also mixes the iOS touch analog axes into `forwardmove`,
+  `sidemove`, `angleturn`, and the vertical aiming pitch. The left stick x axis
+  strafes in Twin Stick gameplay, turns in digital gameplay (and becomes side
+  movement in 2D levels), and its y axis moves forward/back. The camera stick y
+  axis looks up/down, and a released vertical tilt still levels the view through
+  the End pulse. In Twin Stick gameplay, `P_MoveChaseCamera()` in `src/p_user.c`
+  reads the camera stick x axis and scales `cv_cam_rotspeed` by its deflection
+  (`I_TouchAxisFraction()`), so small pushes turn slowly; the `BT_CAMLEFT` and
+  `BT_CAMRIGHT` buttons stay for keyboard turn keys. In the Strafe, Manual, and
+  Automatic styles the camera stick x axis turns the player through
+  `cmd->angleturn`.
+- Software renderer fixes for the 960x600 iOS view and crowded scenes:
+  - `src/r_splats.c` backports upstream commit `33c1289a` (issue #1464), which
+    stops the floor-splat rasterizer from writing one row past its buffer on
+    high-resolution screens. The old code could corrupt memory or crash when
+    splats crossed the bottom of the screen.
+  - `src/tables.h` and `src/r_segs.c` backport the `TANMASK` fix from upstream
+    commit `9e4e3e9d`, so software wall texture offsets cannot read past the
+    4096-entry `finetangent` table.
+  - `src/r_things.h` and `src/r_things.c` change a sprite's projected top and
+    bottom screen rows (`sz`, `szt`) and the FOF split row from `INT16` to
+    `INT32`, and clamp values written to the `INT16` clip arrays. Very close or
+    very tall sprites can project far outside the screen; before this fix the
+    values could wrap around, fail the on-screen test, or clip the sprite to
+    nothing. On iOS `MAXVISSPRITES` is raised from 2048 to 4096 so busy scenes
+    do not silently drop the sprites that do not fit. The sprite chunks are
+    allocated on demand. These changes are upstream fixes and defensive
+    hardening for known high-resolution sprite and splat failures. They are not
+    confirmed as the cause of the reported disappearing enemies, and the build
+    still has a finite limit of 4096 visible sprites; the in-game result needs a
+    device check.
 - `assets/CMakeLists.txt` checks that the game data exists and adds the
   `SRB2_iOS_bundle_assets` target, which depends on `SRB2SDL2` and copies the
   `.pk3` files, docs, `models.dat`, and the `models/` tree into the built
   `.app` bundle.
+
+### 3D models: findings and next steps
+
+3D models are not enabled in this build. This is what the investigation found:
+
+- The iOS port forces the software renderer (`SRB2_CONFIG_HWRENDER=OFF` in
+  `CMakeLists.txt` and `-DSRB2_CONFIG_HWRENDER=OFF` in `scripts/ios/build_ipa.sh`).
+  The SRB2 software renderer draws sprites only; it has no MD2 or MD3 model
+  rasterizer. The bundled `models.dat` and `models/` files are in the app, but
+  the game never uses them in software mode.
+- The upstream hardware renderer in `src/hardware/` uses desktop OpenGL: fixed
+  function matrix and vertex-array calls, clip planes, and desktop GLSL
+  shaders in `hw_shaders.c`. OpenGL ES 2 has no fixed-function pipeline and no
+  desktop shader entry points, so this code does not build or run on iOS as-is.
+- SDL2 2.32.10 on iOS can create OpenGL ES 1, 2, and 3 contexts through EAGL
+  (`SDL_uikitopengles.m` and `SDL_uikitopenglview.m`), and the iOS target
+  already links the OpenGLES framework. The missing part is the renderer
+  backend, not the window or context.
+- The Android SRB2 fork `bitten2up/SRB2-Android` (`bitten-master`, based on
+  2.2.15) has a refactored hardware renderer with an OpenGL ES backend:
+  `src/hardware/r_glcommon/`, `src/hardware/r_gles/{r_gles1.c,r_gles2.c,r_gles.h}`,
+  `src/hardware/shaders/`, and `src/sdl/ogl_es_sdl.c`. It draws MD2 models
+  through VBOs (`HWD.pfnDrawModel` in `hw_md2.c`). Its June 2026 release notes
+  say OpenGL is still buggy and that models do not work yet, so it is a
+  starting point and not a finished drop-in backend. The `SRB2-Mobile/SRB2-Android`
+  Android fork has a similar GLES refactor. The `airugpullgl4es` branch of
+  `srb2-preservation/srb2-legacy` tried a gl4es translation layer and was
+  abandoned ("never worked").
+- The iOS ports in `xdf22/SRB2` (`ios-kids`) and
+  `srb2-preservation/srb2-legacy` (`ios-slopported`) use the software renderer
+  and have no GLES path.
+
+Next steps, in order:
+
+1. Add an optional iOS OpenGL ES 2/3 context in the SDL video layer, keeping
+   the software renderer as the default and fallback.
+2. Port the Android fork's `r_glcommon`/`r_gles` backend and shaders (or a
+   gl4es-based desktop GL layer) into `src/hardware/` behind a build option,
+   and get flat walls, floors, and sky rendering first.
+3. Add the MD2/MD3 model draw path and test it with the bundled models.
+4. Test on a real iPhone and iPad, including the software fallback.
+
+This is a large, device-only effort; none of it is enabled in this IPA.
 
 ## Saves, configuration, and add-ons
 
@@ -426,17 +541,22 @@ that need downloads through libcurl are not available (see below).
   renderer, scaled with SDL2. The bundled 3D models (`models.dat` and
   `models/`) are copied into the app, but SRB2 draws MD2/MD3 models only with
   the OpenGL hardware renderer; the software renderer always draws sprites.
-  Enabling 3D models needs a new OpenGL ES renderer for iOS, which is not part
-  of this build.
+  Enabling 3D models needs an OpenGL ES backend for iOS; see
+  [3D models: findings and next steps](#3d-models-findings-and-next-steps).
 - **No libcurl.** The master server browser, HTTP/HTTPS add-on downloads, and
   update alerts are unavailable. Direct-IP connections use the existing UDP
   netcode; iOS asks for local network permission on first use. Online play has
   not been tested on iOS.
-- **Limited touch actions.** The overlay has the left move stick, the hidden
-  right camera touch area, A (jump), B (spin), C (fire), L/R (strafe), and
-  Start. There are no custom buttons, so other actions need a physical keyboard
-  or controller. In 2D levels the left stick turns like the arrow keys and the
-  STRAFE buttons still strafe.
+- **Touch controls are fixed and cover the default actions.** The overlay has
+  analog sticks, A (jump), B (spin), C (fire), D (Custom Action 1), L/R
+  (strafe), TOSS (Toss Flag), RING (Fire Normal), C2 and C3 (Custom Actions 2
+  and 3), `W<`/`W>` (previous/next weapon), CAM (reset camera), VIEW
+  (first/third person), and Start. There are no buttons for the ten individual
+  weapon slots or the Talk and Game Status keys; those need a physical keyboard
+  or controller (weapon switching with `W<`/`W>` covers ringslinger). The action
+  buttons send the default key bindings, so remapping them in the Options menu
+  does not change the touch buttons. In 2D levels the left stick turns like the
+  arrow keys and the STRAFE buttons still strafe.
 - **Audio formats:** Ogg Vorbis, MP3, FLAC, and WAVE music are supported through
   SDL2_mixer. MOD, Opus, WavPack, MIDI, GME, and external-player codecs are
   disabled. The official `music.pk3` uses Ogg Vorbis.
@@ -446,11 +566,16 @@ that need downloads through libcurl are not available (see below).
 - **The latest build is not yet verified on a real iPhone or iPad.** The user
   reported that the IPA from run 52368856305 worked on an iPhone 13 with iOS
   26, that the screen worked perfectly, and asked for add-ons support, a less
-  wide screen, a hidden camera joystick, and 3D models if possible. Run
-  52408071563 adds the shared `Documents/addons` folder and Files app access,
-  16:10 aspect-fit presentation, and the hidden camera touch area. 3D models
-  stay off because they need the OpenGL renderer. The Files app folder and
-  add-on loading, the black side bars, the hidden camera touch area, the
+  wide screen, a hidden camera joystick, 3D models, smoother controls, more
+  action buttons, and a fix for enemies disappearing. Run 52408071563 added
+  the shared `Documents/addons` folder and Files app access, 16:10 aspect-fit
+  presentation, and the hidden camera touch area. The next build adds analog
+  touch sticks, nine new action buttons, the high-resolution splat and
+  software-renderer sprite fixes (not yet confirmed as the cause of the
+  disappearing enemies), and the 3D models findings and plan. 3D models stay off
+  because they need an OpenGL ES backend. The analog controls, the new buttons
+  and their layout, the sprite and splat fixes, the Files app folder
+  and add-on loading, the black side bars, the hidden camera touch area, the
   Add-ons menu layout, signing, installation, audio, MFi controller input, and
   performance still need to be checked on a device.
 
@@ -474,18 +599,25 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   For the screen-fit, twin-stick, and keyboard changes, the Linux host build
   was rebuilt and `m_menu.c`, `g_game.c`, `m_misc.c`, `d_netcmd.c`,
   `sdl/i_video.c`, and `g_input.c` were syntax-checked again with `-DSRB2_IOS`
-  with no warnings or errors. For commit `286b93c5c` (add-ons folder, aspect-fit
+  with no warnings or errors.   For commit `286b93c5c` (add-ons folder, aspect-fit
   screen, hidden camera touch area), the Linux host build was rebuilt and
   `m_menu.c`, `d_main.c`, `sdl/i_video.c`, `sdl/ios/i_touch.c`, and
   `sdl/ios/i_ios.c` were syntax-checked with `-DSRB2_IOS` with no warnings or
-  errors. With the official assets, `srb2host +addfile zones.pk3 +quit` exited
+  errors. For the analog touch controls, new buttons, and software renderer
+  fixes, the Linux host build was rebuilt and `sdl/ios/i_touch.c`,
+  `sdl/ios/i_touch.h`, `g_game.c`, `p_user.c`, `r_things.c`, `r_things.h`,
+  `r_splats.c`, `r_segs.c`, and `tables.h` were compiled or syntax-checked
+  with `-DSRB2_IOS` with no warnings or errors; the host binary links with the
+  changed `p_user.c`, `r_things.c`, `r_splats.c`, `r_segs.c`, and `tables.h`
+  code. With the official assets, `srb2host +addfile zones.pk3 +quit` exited
   0 after the `D_IsPathAllowed()` fix. `Info.plist.in` was parsed as a property
   list and has `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace`
   true. The Objective-C helpers (`i_ios_uikit.m`) are compiled in CI only.
 - The tracked test `tests/ios/test_touch.c` was compiled on Linux with host
   SDL2 and the SRB2 input code, then exercised under SDL2's dummy video
-  driver: 356 checks passed, including the new aspect-fit and hidden camera
-  checks. Coverage includes the logical frame size
+  driver: 1024 checks passed, including the new analog stick, button, layout,
+  axis fraction, aspect-fit, and hidden camera checks. Coverage includes the
+  logical frame size
   (`I_IOSGetLogicalScreenSize()` gives 960x600 for 844x390 points, 1170x2532
   pixels, 16:9, 4:3, and the invalid-size fallback; 960x600 is an exact
   multiple of 320x200); the present rectangle (`I_IOSGetPresentRect()`: iPhone
@@ -493,28 +625,46 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
   exact 16:10 aspect; 1280x800 fills; 1920x1080 gives 1728x1080 at (96,0);
   2048x1536 gives 2048x1280 at (0,128) with top and bottom bars; centered;
   invalid sizes give an empty rectangle; NULL pointers are accepted); layout
-  checks for 8 controls (move stick, camera touch area, jump, spin, fire,
-  strafe left/right, start) at 960x600, 1298x600 (iPhone 13 touch aspect),
-  800x600 (4:3 limit), and 1440x600 (2.4:1 limit): every drawn and hit area is
-  on screen, no two hit areas overlap, and the camera touch area is on the
-  right half directly below the pause button with a small hit-area gap;
-  twin-stick gameplay (left stick up/down/left/right sends arrow up/down and
-  Q/E; camera touch area sends arrow left/right, Page Up/Page Down, a
-  three-frame End pulse on vertical release, and no pulse on horizontal
-  release); shared Q/E hold and release from the stick and the STRAFE
-  buttons in both orders; digital gameplay mapping (left stick turns with
-  arrows, STRAFE buttons still send Q/E); menu arrow keys from both touch
-  areas, ignored STRAFE buttons in menus, and mode switches that drop held
-  sticks and end pulses; jump, spin, fire, strafe, start, dead zones, repeated
-  fingers, multi-touch (move + camera + jump + fire, move + strafe + fire),
-  the real iOS default bindings from `G_DefineDefaultControls()`, and
-  `I_TouchReset()` on focus loss. The hidden camera test renders the overlay
-  over a solid color at 960x600 and 1298x600 and checks that the camera center,
-  base plate, arrow, label, and knob pixels are not drawn both when idle and
-  while held, while the move stick is still drawn. Offscreen overlay renders
-  at 960x600 (idle, active) and 1298x600 (active) were inspected: the camera
-  stick is not drawn, and selected directions show highlighted arrows and
-  knobs.
+  checks for 17 controls (move stick, camera touch area, jump, spin, fire,
+  strafe left/right, start, ability, toss, ring, custom 2, custom 3, weapon
+  prev, weapon next, view, camera reset) at 960x600, 1298x600 (iPhone 13 touch
+  aspect), 800x600 (4:3 limit), and 1440x600 (2.4:1 limit): every drawn and
+  hit area is on screen, no two hit areas overlap, the camera touch area is on
+  the right half directly below the pause button with a small hit-area gap,
+  the ability button is on the right half, and the utility buttons are at the
+  top and sides; gameplay analog sticks (left stick up at 0.7 radius reports
+  -649, full right reports +1023 and stays clamped beyond the rim, 0.25 radius
+  reports +87, diagonal reports 465/465, the center dead zone reports zero;
+  camera stick right at 0.7 radius reports +658, full right +1023, left -658,
+  up -658, down +658, center dead zone zero; sticks send no key events in
+  gameplay and recenter on release; the camera stick starts a three-frame End
+  center pulse on vertical release or when sliding to horizontal, keeps the
+  pulse held for the first two frames, cancels a pulse when pushed again,
+  does not pulse on horizontal release, slide between up and down, or dead
+  zone release); digital gameplay (  `I_TouchGameplayIsAnalog()` is 0, the left
+  stick still reports analog x/y with no turn keys, STRAFE buttons still send
+  Q/E, and mode switches drop held sticks); menus (both sticks send arrow
+  keys, both axis getters return zero, all 13 gameplay-only buttons including
+  Spin, Fire, and STRAFE emit nothing, Jump still confirms with JOY1+0, Start
+  sends Escape, and mode switches drop held sticks and end pulses); the fixed
+  fraction helper `I_TouchAxisFraction()` for camera turn scaling (zero and
+  negative give 0, 1 gives 64, 512 gives 32800, 1023 and larger give
+  FRACUNIT); 15 gameplay buttons
+  mapping to their keys and releasing them (Jump JOY1+0, Spin JOY1+2, Fire
+  Right Ctrl, Ability Z, Toss apostrophe, Ring Right Alt, Custom 2 X, Custom 3
+  C, weapon prev/next mouse wheel, View V, Camera Reset R, Strafe Q/E, Start
+  Escape); left stick and STRAFE button working together; repeated fingers on
+  one button; multi-touch (move + camera + jump + fire, move + strafe + fire);
+  `I_TouchReset()` on focus loss releasing all keys, centering both sticks, and
+  ending an active center pulse; and the real iOS default bindings from
+  `G_DefineDefaultControls()` for all of those controls. The hidden camera test
+  renders the overlay over a solid color at 960x600 and 1298x600 and checks
+  that the camera center, base plate, arrow, label, and knob pixels are not
+  drawn both when idle and while held, while the move stick, ability, toss, and
+  view buttons are still drawn. Offscreen overlay renders at 960x600 (idle,
+  active) and 1298x600 (active) were inspected: the camera stick is not drawn,
+  the new buttons and captions are readable, the analog knob follows the stick
+  smoothly, and selected directions show highlighted arrows.
 - The real iOS build was run in the iPhone 13 iOS 26.5 simulator (run
   [52271133628](https://github.com/chipzel6-debug/SRB2/actions/runs/52271133628),
   commit `1a41e2087`, Intel simulator). Four screenshots (`launch.png` to

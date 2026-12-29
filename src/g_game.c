@@ -52,6 +52,9 @@
 
 #include "lua_hud.h"
 #include "lua_libs.h"
+#ifdef SRB2_IOS
+#include "sdl/ios/i_touch.h"
+#endif
 
 gameaction_t gameaction;
 gamestate_t gamestate = GS_NULL;
@@ -1130,6 +1133,9 @@ void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer)
 	INT32 chasecam, chasefreelook, alwaysfreelook, usejoystick, invertmouse, turnmultiplier, mousemove;
 	controlstyle_e controlstyle = G_ControlStyle(ssplayer);
 	INT32 mdx, mdy, mldy;
+#ifdef SRB2_IOS
+	INT32 touchx = 0, touchy = 0, touchcamx = 0, touchcamy = 0, touchstrafe = 0;
+#endif
 
 	static INT32 turnheld[2]; // for accelerative turning
 	static boolean keyboard_look[2]; // true if lookup/down using keyboard
@@ -1207,6 +1213,23 @@ void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer)
 
 	mouseaiming = (PLAYERINPUTDOWN(ssplayer, GC_MOUSEAIMING)) ^
 		((chasecam && !player->spectator) ? chasefreelook : alwaysfreelook);
+#ifdef SRB2_IOS
+	if (ssplayer == 1)
+	{
+		I_TouchGetMoveAxes(&touchx, &touchy);
+		I_TouchGetCamAxes(&touchcamx, &touchcamy);
+	}
+	// In twin-stick gameplay the left stick strafes relative to the camera and
+	// the camera stick turns it. In digital gameplay (2D levels or a play
+	// style without analog) the left stick's x axis turns instead, like the
+	// arrow keys. In menus the touch getters return zero.
+	touchstrafe = touchx;
+	if (!I_TouchGameplayIsAnalog())
+	{
+		touchcamx += touchx;
+		touchstrafe = 0;
+	}
+#endif
 	analogjoystickmove = usejoystick && !Joystick.bGamepadStyle;
 	gamepadjoystickmove = usejoystick && Joystick.bGamepadStyle;
 
@@ -1267,6 +1290,10 @@ void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer)
 			side += sidemove[speed];
 		if (turnleft)
 			side -= sidemove[speed];
+#ifdef SRB2_IOS
+		if (touchcamx != 0)
+			side += ((touchcamx * sidemove[1]) >> 10);
+#endif
 
 		if (analogjoystickmove && lookjoystickvector.xaxis != 0)
 		{
@@ -1280,6 +1307,8 @@ void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer)
 			cmd->buttons |= BT_CAMRIGHT;
 		if (turnleft)
 			cmd->buttons |= BT_CAMLEFT;
+		// On iOS the touch camera stick turns the camera with analog speed
+		// in P_MoveChaseCamera(), not through these on/off buttons.
 	}
 	else
 	{
@@ -1294,6 +1323,10 @@ void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer)
 			// JOYAXISRANGE should be 1023 (divide by 1024)
 			cmd->angleturn = (INT16)(cmd->angleturn - ((((lookjoystickvector.xaxis * angleturn[1]) >> 10) * turnmultiplier)>>FRACBITS)); // ANALOG!
 		}
+#ifdef SRB2_IOS
+		if (touchcamx != 0)
+			cmd->angleturn = (INT16)(cmd->angleturn - ((((touchcamx * angleturn[1]) >> 10) * turnmultiplier)>>FRACBITS)); // ANALOG!
+#endif
 
 		if (turnright || turnleft || abs(cmd->angleturn) > angleturn[2])
 			tta_factor[forplayer] = 0; // suspend turn to angle
@@ -1317,6 +1350,10 @@ void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer)
 		// JOYAXISRANGE is supposed to be 1023 (divide by 1024)
 		side += ((movejoystickvector.xaxis * sidemove[1]) >> 10);
 	}
+#ifdef SRB2_IOS
+	if (touchstrafe != 0)
+		side += ((touchstrafe * sidemove[1]) >> 10);
+#endif
 
 	// forward with key or button
 	if (movefkey || (gamepadjoystickmove && movejoystickvector.yaxis < 0)
@@ -1330,6 +1367,10 @@ void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer)
 
 	if (analogjoystickmove && movejoystickvector.yaxis != 0)
 		forward -= ((movejoystickvector.yaxis * forwardmove[1]) >> 10); // ANALOG!
+#ifdef SRB2_IOS
+	if (touchy != 0)
+		forward -= ((touchy * forwardmove[1]) >> 10); // ANALOG!
+#endif
 
 	// some people strafe left & right with mouse buttons
 	// those people are weird
@@ -1529,6 +1570,16 @@ void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer)
 
 		if (analogjoystickmove && joyaiming[forplayer] && lookjoystickvector.yaxis != 0 && configlookaxis != 0)
 			*myaiming += (lookjoystickvector.yaxis<<16) * screen_invert;
+
+#ifdef SRB2_IOS
+		// Touch camera stick: push up to look up, down to look down. A full
+		// push turns at the same speed as holding Page Up/Page Down.
+		if (touchcamy != 0)
+		{
+			*myaiming -= (touchcamy * (KB_LOOKSPEED >> 10)) * screen_invert;
+			keyboard_look[forplayer] = true;
+		}
+#endif
 
 		// spring back if not using keyboard neither mouselookin'
 		if (!keyboard_look[forplayer] && configlookaxis == 0 && !joyaiming[forplayer] && !mouseaiming)

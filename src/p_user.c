@@ -48,6 +48,11 @@
 // Thok camera snap (ctrl-f "chalupa")
 #include "g_input.h"
 
+#ifdef SRB2_IOS
+#include "i_joy.h"
+#include "sdl/ios/i_touch.h"
+#endif
+
 #ifdef HW3SOUND
 #include "hardware/hw3sound.h"
 #endif
@@ -10147,6 +10152,24 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 			else
 				angle += FixedAngle(cv_cam2_rotspeed.value*FRACUNIT);
 		}
+#ifdef SRB2_IOS
+		else if (player == &players[consoleplayer] && thiscam == &camera
+			&& P_ControlStyle(player) == CS_LMAOGALOG)
+		{
+			// Touch camera stick in Twin Stick: scale the camera turn speed by
+			// how far the stick is pushed, so small pushes turn slowly.
+			INT32 touchcamx = 0, touchcamy = 0;
+			I_TouchGetCamAxes(&touchcamx, &touchcamy);
+			if (touchcamx != 0)
+			{
+				angle_t touchdelta = FixedMul(FixedAngle(cv_cam_rotspeed.value*FRACUNIT), I_TouchAxisFraction(abs(touchcamx)));
+				if (touchcamx > 0)
+					angle -= touchdelta;
+				else
+					angle += touchdelta;
+			}
+		}
+#endif
 	}
 
 	if (G_ControlStyle((thiscam == &camera) ? 1 : 2) == CS_SIMPLE && !sign)

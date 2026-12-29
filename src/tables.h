@@ -22,6 +22,7 @@
 
 #define FINEANGLES 8192
 #define FINEMASK (FINEANGLES - 1)
+#define TANMASK 4095 // finetangent only has 4096 entries
 #define ANGLETOFINESHIFT 19 // 0x100000000 to 0x2000
 #define FINEANGLE_C(x) ((FixedAngle((x)*FRACUNIT)>>ANGLETOFINESHIFT) & FINEMASK) // ((x*(ANGLE_45/45))>>ANGLETOFINESHIFT) & FINEMASK
 
