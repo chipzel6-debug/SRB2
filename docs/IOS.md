@@ -116,6 +116,18 @@ official SRB2 source, version **2.2.15**, and builds an iPhone/iPad app bundle
   16:10 aspect and black side bars, and stops drawing the camera stick while
   keeping its touch area. 3D models are not added because they need the
   OpenGL renderer, which the iOS port does not build.
+- **GitHub Actions is paused on this repository, so there is no IPA for the
+  latest commits yet.** Commit `0e547effe` (analog touch sticks, nine new
+  action buttons, analog Twin Stick camera turning, and software renderer
+  sprite/splat fixes) and commit `36895dd27` (sprite clip clamp cleanup) are
+  pushed to `freebuff/6d9c74fb83aafc31a23e9fcb`. The GitHub Actions page of
+  the repository shows the message "Workflows are not currently being run on
+  this fork due to the scale of GitHub Actions usage. A repository maintainer
+  can choose to re-enable" and no workflow run was created for either commit
+  (checked 2026-12-29 04:30 UTC). The newest IPA is still run 52408071563 from
+  commit `286b93c5c`; it does not include these changes. After the repository
+  owner re-enables workflows in the Actions tab, run the `iOS IPA` workflow
+  again (or push a new commit) to build the new IPA.
 - The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds the
   unsigned IPA on a `macos-26-intel` runner. Start it from the Actions tab (or
   push a `v*` tag) and download the `SRB2-iOS-unsigned-ipa` artifact from the
@@ -569,12 +581,14 @@ that need downloads through libcurl are not available (see below).
   wide screen, a hidden camera joystick, 3D models, smoother controls, more
   action buttons, and a fix for enemies disappearing. Run 52408071563 added
   the shared `Documents/addons` folder and Files app access, 16:10 aspect-fit
-  presentation, and the hidden camera touch area. The next build adds analog
-  touch sticks, nine new action buttons, the high-resolution splat and
+  presentation, and the hidden camera touch area. The pushed commits
+  `0e547effe` and `36895dd27` add analog touch sticks, nine new action buttons,
+  analog Twin Stick camera turning, the high-resolution splat and
   software-renderer sprite fixes (not yet confirmed as the cause of the
-  disappearing enemies), and the 3D models findings and plan. 3D models stay off
-  because they need an OpenGL ES backend. The analog controls, the new buttons
-  and their layout, the sprite and splat fixes, the Files app folder
+  disappearing enemies), and the 3D models findings and plan, but GitHub
+  Actions is paused on the repository so no IPA exists for them yet. 3D models
+  stay off because they need an OpenGL ES backend. The analog controls, the new
+  buttons and their layout, the sprite and splat fixes, the Files app folder
   and add-on loading, the black side bars, the hidden camera touch area, the
   Add-ons menu layout, signing, installation, audio, MFi controller input, and
   performance still need to be checked on a device.
@@ -708,6 +722,13 @@ Checked in the Linux development workspace (no Xcode or iOS SDK available):
 
 Verified by GitHub Actions CI on `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK):
 
+- No workflow run was created for commits `0e547effe` or `36895dd27`. The
+  GitHub Actions page shows "Workflows are not currently being run on this
+  fork due to the scale of GitHub Actions usage. A repository maintainer can
+  choose to re-enable" and the latest run is still
+  [52408071563](https://github.com/chipzel6-debug/SRB2/actions/runs/52408071563)
+  from commit `286b93c5c`. The new changes are verified only by the local Linux
+  checks above, not by a macOS build.
 - The latest workflow run
   [52408071563](https://github.com/chipzel6-debug/SRB2/actions/runs/52408071563)
   (commit `286b93c5c`) completed successfully at 2026-12-28T23:52:53Z. The job
