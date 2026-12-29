@@ -3489,7 +3489,7 @@ static void R_ClipVisSprite(vissprite_t *spr, INT32 x1, INT32 x2, portal_t* port
 
 	R_HeightSecClip(spr, x1, x2);
 
-	if (spr->cut & SC_TOP && spr->cut & SC_BOTTOM)
+	if (spr->cut & (SC_TOP|SC_BOTTOM))
 	{
 		// The sprite's own top and bottom rows can be far outside the screen
 		// for tall or very close sprites. Clamp them to the view before
@@ -3500,30 +3500,10 @@ static void R_ClipVisSprite(vissprite_t *spr, INT32 x1, INT32 x2, portal_t* port
 
 		for (x = x1; x <= x2; x++)
 		{
-			if (spr->cliptop[x] == -2 || spr->szt > spr->cliptop[x])
+			if ((spr->cut & SC_TOP) && (spr->cliptop[x] == -2 || spr->szt > spr->cliptop[x]))
 				spr->cliptop[x] = cuttop;
 
-			if (spr->clipbot[x] == -2 || spr->sz < spr->clipbot[x])
-				spr->clipbot[x] = cutbot;
-		}
-	}
-	else if (spr->cut & SC_TOP)
-	{
-		const INT16 cuttop = (INT16)min(max(spr->szt, -1), viewheight);
-
-		for (x = x1; x <= x2; x++)
-		{
-			if (spr->cliptop[x] == -2 || spr->szt > spr->cliptop[x])
-				spr->cliptop[x] = cuttop;
-		}
-	}
-	else if (spr->cut & SC_BOTTOM)
-	{
-		const INT16 cutbot = (INT16)min(max(spr->sz, -1), viewheight);
-
-		for (x = x1; x <= x2; x++)
-		{
-			if (spr->clipbot[x] == -2 || spr->sz < spr->clipbot[x])
+			if ((spr->cut & SC_BOTTOM) && (spr->clipbot[x] == -2 || spr->sz < spr->clipbot[x]))
 				spr->clipbot[x] = cutbot;
 		}
 	}
