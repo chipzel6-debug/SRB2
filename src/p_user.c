@@ -10154,7 +10154,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 		}
 #ifdef SRB2_IOS
 		else if (player == &players[consoleplayer] && thiscam == &camera
-			&& P_ControlStyle(player) == CS_LMAOGALOG)
+			&& P_ControlStyle(player) == CS_LMAOGALOG && !demoplayback)
 		{
 			// Touch camera stick in Twin Stick: scale the camera turn speed by
 			// how far the stick is pushed, so small pushes turn slowly.
